@@ -10,6 +10,10 @@ Rotera replaces the organizer with a Soroban contract. It holds the pot, fixes t
 
 ## Try it
 
+**Live on Stellar testnet: https://rotera-2.vercel.app**
+
+Or run it yourself:
+
 ```bash
 git clone https://github.com/subhadip890/Rotera-2.0.git
 cd Rotera-2.0
@@ -19,7 +23,7 @@ npm run dev
 
 Open http://localhost:5173. You need Node 22 or newer and nothing else: without a `.env` file the app talks to the live contract on Stellar testnet.
 
-- **Without a wallet:** scroll the home page, then open [`/circle?circleId=1`](http://localhost:5173/circle?circleId=1) and **Record** for a finished circle, read live from the chain.
+- **Without a wallet:** scroll the home page, then open [`/circle?circleId=1`](https://rotera-2.vercel.app/circle?circleId=1) and **Record** for a finished circle, read live from the chain.
 - **With a wallet:** switch it to testnet and press **Start a circle**. A new wallet gets test XLM by itself, and the app swaps some of it for USDC where you need it. Set the period to "4 minutes" to see a whole rotation in one sitting. A circle needs at least three wallets.
 
 ## Who it is for
