@@ -103,7 +103,13 @@ function JoinCircle() {
           seats={seatsOf(circle, address, null)}
           currentSeat={mySeat >= 0 ? mySeat : free ? taken : -1}
           size={520}
-          caption={free ? `${free} of ${total} seats free` : "Every seat is taken"}
+          caption={
+            circle.status === "Closed"
+              ? "This circle is closed"
+              : free
+                ? `${free} of ${total} seats free`
+                : "Every seat is taken"
+          }
         />
       }
     >
@@ -124,8 +130,8 @@ function JoinCircle() {
               <li>You pay {share} every cycle, before the cutoff.</li>
               <li>
                 {circle.payout_order_type === "RandomPending" && circle.status === "Filling"
-                  ? "The contract shuffles the payout order when the last seat is taken."
-                  : "Payouts go out in the order below."}
+                  ? "The person who started the circle gets the first pot. The contract shuffles the others when the last seat is taken."
+                  : "Payouts go out in the order below. The person who started the circle is first."}
               </li>
               <li>If you miss a cutoff, the contract records what you owe.</li>
               <li>
@@ -133,6 +139,11 @@ function JoinCircle() {
                 after the last cycle, once you owe nothing.
               </li>
               <li>You can't leave early. Your seat stays in the rotation.</li>
+              <li>
+                The person who started the circle can close it at any time. You then get back your
+                deposit and what you paid into the open cycle, but not your share of pots that have
+                already gone out.
+              </li>
             </ul>
           </div>
 
@@ -144,11 +155,13 @@ function JoinCircle() {
                   You have seat {mySeat + 1}.
                 </p>
                 <p className="mt-2 text-muted-foreground">
-                  {free
-                    ? `The circle starts when the last ${free === 1 ? "seat is" : `${free} seats are`} taken.`
-                    : circle.status === "Active"
-                      ? "The circle has started. Pay your share before the cutoff."
-                      : "This circle is finished."}
+                  {circle.status === "Closed"
+                    ? "The person who started this circle has closed it."
+                    : free
+                      ? `The circle starts when the last ${free === 1 ? "seat is" : `${free} seats are`} taken.`
+                      : circle.status === "Active"
+                        ? "The circle has started. Pay your share before the cutoff."
+                        : "This circle is finished."}
                   {join.data && (
                     <>
                       {" "}
@@ -168,13 +181,15 @@ function JoinCircle() {
               </>
             ) : circle.status !== "Filling" ? (
               <>
-                <p className="text-xl font-bold leading-tight">Every seat is taken</p>
+                <p className="text-xl font-bold leading-tight">
+                  {circle.status === "Closed" ? "This circle is closed" : "Every seat is taken"}
+                </p>
                 <Link
                   to="/circle"
                   search={{ circleId: Number(circleId) }}
                   className="btn btn-line mt-4 w-full"
                 >
-                  Watch this circle
+                  {circle.status === "Closed" ? "See the circle" : "Watch this circle"}
                 </Link>
               </>
             ) : (

@@ -32,6 +32,7 @@ export interface CircleEventRecord {
   event_type:
     | "circle_created"
     | "circle_joined"
+    | "circle_closed"
     | "contribution"
     | "cycle_closed"
     | "debt_repaid"

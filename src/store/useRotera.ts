@@ -1,10 +1,12 @@
+import { CONTRACT_ID } from "@/lib/network";
 import { create } from "zustand";
 import { identifyUser, trackEvent } from "@/lib/posthog";
 import { captureException } from "@/lib/sentry";
 import { connectWallet, disconnectWallet, switchedAccount, WalletCancelled } from "@/lib/wallet";
 
 const ADDRESS_KEY = "rotera_connected_address";
-const CIRCLE_KEY = "rotera_circle_id";
+// Circle numbers start again on every contract.
+const CIRCLE_KEY = `rotera_circle_${CONTRACT_ID}`;
 const GUIDE_KEY = "rotera_guide_done";
 
 /** Storage can be switched off or full. The app works without it. */

@@ -200,8 +200,8 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
           example circle we made up to show you how it goes.
         </p>
         <p>
-          The order is fixed the moment the circle goes live. The organizer can't move themselves
-          up.
+          Whoever starts the circle goes first. The rest of the order is fixed the moment it goes
+          live, and nobody can move up.
         </p>
       </Beat>
 

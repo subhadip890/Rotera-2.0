@@ -21,12 +21,14 @@ pub enum RoteraError {
     CircleAlreadyCompleted = 13,
     CircleAlreadyFull = 14,
     CircleNotCompleted = 15,
+    CircleAlreadyClosed = 16,
 
     // Member errors (20..29)
     NotAMember = 20,
     AlreadyJoined = 21,
     AlreadyContributed = 22,
     NotAMemberOfCircle = 23,
+    NotOrganizer = 24,
 
     // Timing errors (30..39)
     DeadlineNotPassed = 30,

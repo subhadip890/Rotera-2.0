@@ -44,7 +44,9 @@ function Landing() {
       caption={
         circle.status === "Filling"
           ? `${circle.name} · ${circle.payout_order.length} of ${circle.member_count} seats · ${share} each`
-          : `${circle.name} · cycle ${circle.current_cycle} of ${circle.member_count} · ${share} each`
+          : circle.status === "Closed"
+            ? `${circle.name} · closed`
+            : `${circle.name} · cycle ${circle.current_cycle} of ${circle.member_count} · ${share} each`
       }
     />
   );

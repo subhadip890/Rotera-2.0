@@ -2,17 +2,19 @@ import type { Seat } from "@/components/roundtable/Roundtable";
 import { truncateAddr } from "@/lib/rotera";
 import type { OnChainCircle } from "@/lib/soroban";
 
-/** The seat that gets the pot in the current cycle, or -1 before the first one. */
+/** The seat that gets the pot in the current cycle, or -1 if none is running yet or any more. */
 export const turnOf = (circle: OnChainCircle) =>
-  circle.status !== "Filling" && circle.current_cycle > 0
+  circle.status !== "Filling" && circle.status !== "Closed" && circle.current_cycle > 0
     ? (circle.current_cycle - 1) % circle.member_count
     : -1;
 
 export const cutoffPassed = (circle: OnChainCircle, now: number | null) =>
   circle.status === "Active" && now !== null && now / 1000 > circle.cycle_deadline;
 
+/** Paid into the current cycle. Closing a circle gives these shares back. */
 export const hasPaid = (circle: OnChainCircle, address: string) =>
-  circle.cycles[circle.current_cycle - 1]?.contributions.get(address) ?? false;
+  circle.status !== "Closed" &&
+  (circle.cycles[circle.current_cycle - 1]?.contributions.get(address) ?? false);
 
 /** Every seat of the circle in payout order. Free seats are called "Seat 4". */
 export function seatsOf(circle: OnChainCircle, me: string | null, now: number | null): Seat[] {

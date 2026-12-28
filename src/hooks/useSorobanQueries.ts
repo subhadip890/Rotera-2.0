@@ -6,6 +6,7 @@ import { captureException } from "@/lib/sentry";
 import {
   getCircleStateOnChain,
   getMemberCirclesOnChain,
+  submitCloseCircle,
   submitCloseCycle,
   submitContribute,
   submitCreateCircle,
@@ -73,6 +74,8 @@ export const useContribute = () =>
   useTransaction((m: Move) => submitContribute(m.circleId, m.amount, m.token));
 export const useCloseCycle = () =>
   useTransaction((m: Move) => submitCloseCycle(m.circleId, m.amount, m.token));
+export const useCloseCircle = () =>
+  useTransaction((m: Move) => submitCloseCircle(m.circleId, m.amount, m.token));
 export const useWithdrawDeposit = () =>
   useTransaction((m: Move) => submitWithdrawDeposit(m.circleId, m.amount, m.token));
 export const useRepayDebt = () =>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, CircleCheck, Clock, TriangleAlert } from "lucide-react";
 import { CirclePicker } from "@/components/circle/CirclePicker";
+import { CloseCircle } from "@/components/circle/CloseCircle";
 import { CopyLink } from "@/components/circle/CopyLink";
 import { Notice } from "@/components/circle/Notice";
 import { TopUp } from "@/components/circle/TopUp";
@@ -176,7 +177,9 @@ function CircleDashboard() {
       ? `Waiting for ${plural(total - joined, "more member")}`
       : status === "Completed"
         ? "Every payout is done"
-        : `${money(collected, token)} in the pot for ${myTurn ? "you" : recipient}`;
+        : status === "Closed"
+          ? "This circle is closed"
+          : `${money(collected, token)} in the pot for ${myTurn ? "you" : recipient}`;
 
   return (
     <>
@@ -192,7 +195,9 @@ function CircleDashboard() {
               ? `${joined} of ${total} seats taken`
               : status === "Completed"
                 ? "Completed"
-                : `Cycle ${circle.current_cycle} of ${total}`}{" "}
+                : status === "Closed"
+                  ? "Closed"
+                  : `Cycle ${circle.current_cycle} of ${total}`}{" "}
             · {cadenceLabel(circle.cycle_seconds)}
           </span>
         }
@@ -228,6 +233,36 @@ function CircleDashboard() {
                     >
                       Take a seat yourself
                     </Link>
+                  )}
+                </>
+              ) : status === "Closed" ? (
+                <>
+                  <h2 className={ACTION_TITLE}>
+                    {circle.organizer === address ? "You closed" : "The creator closed"} this circle
+                  </h2>
+                  {me?.deposit_withdrawn ? (
+                    <p className="mt-2 text-muted-foreground">
+                      {money(me.deposit_amount, token)} came back to your wallet.
+                    </p>
+                  ) : me ? (
+                    <>
+                      <p className="mt-2 text-muted-foreground">
+                        Your refund couldn't be delivered, so the contract keeps it for you. Your
+                        wallet has to accept {token} again before you take it.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void send(withdraw, me.deposit_amount)}
+                        disabled={busy || !connected}
+                        className="btn btn-pot mt-5 w-full"
+                      >
+                        {label(withdraw, `Take back ${money(me.deposit_amount, token)}`)}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-muted-foreground">
+                      Everything it still held went back to its members.
+                    </p>
                   )}
                 </>
               ) : status === "Completed" ? (
@@ -424,6 +459,12 @@ function CircleDashboard() {
               </ol>
             </div>
           )}
+
+          {connected &&
+            circle.organizer === address &&
+            (status === "Filling" || status === "Active") && (
+              <CloseCircle circleId={circleId} circle={circle} disabled={busy} />
+            )}
         </div>
       </PageScene>
 

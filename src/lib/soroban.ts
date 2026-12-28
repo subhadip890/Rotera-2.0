@@ -17,6 +17,8 @@ import {
 import { signTransaction, walletAddress } from "@/lib/wallet";
 
 interface OnChainMember {
+  /** In a closed circle: the whole refund. */
+  deposit_amount: bigint;
   missed_cycles: number;
   debt: bigint;
   has_received_payout: boolean;
@@ -34,12 +36,15 @@ interface OnChainCycle {
 
 export interface OnChainCircle {
   name: string;
+  /** Who started it. Has seat 1, and is the only one who can close it. */
+  organizer: string;
   contribution_amount: bigint;
   deposit_amount: bigint;
   /** How long one cycle runs. */
   cycle_seconds: number;
   member_count: number;
-  status: "Filling" | "Active" | "Completed";
+  /** Closed: the organizer ended it early. */
+  status: "Filling" | "Active" | "Completed" | "Closed";
   current_cycle: number;
   /** Unix seconds. */
   cycle_deadline: number;
@@ -114,6 +119,7 @@ export async function getCircleStateOnChain(id: string | number): Promise<OnChai
   }
   return {
     name: new TextDecoder().decode(raw.name),
+    organizer: raw.organizer,
     contribution_amount: raw.contribution_amount,
     deposit_amount: raw.deposit_amount,
     cycle_seconds: seconds,
@@ -274,6 +280,8 @@ export const submitJoinCircle = forCircle("join_circle", "circle_joined");
 export const submitContribute = forCircle("contribute", "contribution");
 /** Pays out the pot and moves on. Any wallet may do this once the cutoff has passed. */
 export const submitCloseCycle = forCircle("close_cycle", "cycle_closed");
+/** Ends the circle and refunds everything it still holds. Only for its organizer. */
+export const submitCloseCircle = forCircle("close_circle", "circle_closed");
 /** Takes the deposit back after the last cycle. */
 export const submitWithdrawDeposit = forCircle("withdraw_deposit", "deposit_withdrawn");
 
@@ -308,14 +316,16 @@ const CONTRACT_ERRORS: Record<number, string> = {
   6: "You have no outstanding debt on this circle.",
   10: "Circle not found on the contract.",
   11: "This circle is no longer accepting new members.",
-  12: "This circle isn't active yet.",
+  12: "This circle isn't running.",
   13: "This circle has already completed all cycles.",
   14: "This circle is full — all seats are taken.",
   15: "Circle is still running. Deposits can only be withdrawn after completion.",
+  16: "This circle is already closed.",
   20: "Your wallet is not a member of this circle.",
   21: "You have already joined this circle.",
   22: "You've already paid for this cycle.",
   23: "Your wallet is not a member of this circle.",
+  24: "Only the person who started this circle can close it.",
   30: "Cycle cutoff deadline has not passed yet.",
   31: "This cycle's contribution deadline has passed.",
   40: "You have outstanding debt. Repay your debt before withdrawing your deposit.",

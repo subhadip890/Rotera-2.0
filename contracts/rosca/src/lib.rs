@@ -33,7 +33,8 @@ impl RoteraContract {
 
     // ════════════════════════════════════════════════════════════════════════
     // create_circle
-    // Organizer sets up a new open ROSCA circle.
+    // Organizer sets up a new open ROSCA circle and takes seat 1 with it: the deposit is
+    // locked in the same call, and the first pot is theirs.
     // Members join by calling join_circle() with a valid invite link.
     // No member list is pre-set — any wallet can join until seats are full.
     // ════════════════════════════════════════════════════════════════════════
@@ -89,6 +90,7 @@ impl RoteraContract {
         let circle_id = Self::next_circle_id(&env);
         let mut circle = circle;
         circle.id = circle_id;
+        Self::take_seat(&env, &mut circle, &organizer);
 
         env.storage().persistent().set(&DataKey::Circle(circle_id), &circle);
         Self::add_member_circle(&env, &organizer, circle_id);
@@ -157,6 +159,7 @@ impl RoteraContract {
         let circle_id = Self::next_circle_id(&env);
         let mut circle = circle;
         circle.id = circle_id;
+        Self::take_seat(&env, &mut circle, &organizer);
 
         env.storage().persistent().set(&DataKey::Circle(circle_id), &circle);
         env.storage().persistent().set(&DataKey::CircleDuration(circle_id), &cycle_duration_seconds);
@@ -200,28 +203,7 @@ impl RoteraContract {
             return Err(RoteraError::CircleAlreadyFull);
         }
 
-        // Transfer deposit from member to this contract
-        let token_client = token::Client::new(&env, &circle.xlm_token);
-        token_client.transfer(
-            &member,
-            &env.current_contract_address(),
-            &circle.deposit_amount,
-        );
-
-        // Record member
-        let payout_position = current_seats; // 0-based join order
-        let ms = MemberState {
-            paid_deposit: true,
-            deposit_amount: circle.deposit_amount,
-            total_contributed: 0,
-            missed_cycles: 0,
-            debt: 0,
-            payout_position,
-            has_received_payout: false,
-            deposit_withdrawn: false,
-        };
-        circle.member_states.set(member.clone(), ms);
-        circle.payout_order.push_back(member.clone());
+        Self::take_seat(&env, &mut circle, &member);
 
         // Activate when all seats are filled
         if circle.payout_order.len() == circle.member_count {
@@ -230,7 +212,7 @@ impl RoteraContract {
             circle.current_cycle = 1;
             circle.cycle_deadline = Self::calculate_circle_deadline(&env, circle_id, circle.cycle_length_days);
 
-            // If RandomPending, shuffle payout_order using ledger timestamp+sequence as seed
+            // If RandomPending, shuffle everybody after the organizer using ledger timestamp+sequence as seed
             if circle.payout_order_type == PayoutOrderType::RandomPending {
                 let ts = env.ledger().timestamp();
                 let seq = env.ledger().sequence();
@@ -254,9 +236,9 @@ impl RoteraContract {
                 let mut rng: u64 = ts.wrapping_mul(6364136223846793005)
                     .wrapping_add(seq as u64)
                     .wrapping_add(1442695040888963407);
-                for i in (1..n).rev() {
+                for i in (2..n).rev() {
                     rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                    let j = (rng >> 33) % (i as u64 + 1);
+                    let j = 1 + (rng >> 33) % (i as u64); // 1..=i, so seat 1 stays
                     // Swap i and j
                     let a = order_vec.get(i).unwrap();
                     let b = order_vec.get(j as u32).unwrap();
@@ -530,16 +512,88 @@ impl RoteraContract {
     }
 
     // ════════════════════════════════════════════════════════════════════════
+    // close_circle
+    // The organizer ends the circle for good, at any time before its last payout.
+    // Everything the contract still holds for it goes out:
+    //   - each member's deposit,
+    //   - each share paid into the cycle that is still open,
+    //   - each repaid debt, to the recipient whose pot was short of it.
+    // Pots that were already paid out stay with their recipients, and open debts are dropped.
+    // ════════════════════════════════════════════════════════════════════════
+    pub fn close_circle(env: Env, organizer: Address, circle_id: u64) -> Result<(), RoteraError> {
+        organizer.require_auth();
+
+        let mut circle = Self::get_circle_or_err(&env, circle_id)?;
+
+        if organizer != circle.organizer {
+            return Err(RoteraError::NotOrganizer);
+        }
+        match circle.status {
+            CircleStatus::Completed => return Err(RoteraError::CircleAlreadyCompleted),
+            CircleStatus::Closed => return Err(RoteraError::CircleAlreadyClosed),
+            CircleStatus::Filling | CircleStatus::Active => {}
+        }
+
+        let share = circle.contribution_amount;
+        let mut refunds: Map<Address, i128> = Map::new(&env);
+        for (addr, ms) in circle.member_states.iter() {
+            refunds.set(addr, ms.deposit_amount);
+        }
+
+        for (addr, ms) in circle.member_states.iter() {
+            // What this member has paid back of the shares they missed
+            let mut repaid = share * ms.missed_cycles as i128 - ms.debt;
+            for record in circle.cycles.iter() {
+                let paid = record.contributions.get(addr.clone()).unwrap_or(false);
+                if record.closed && !paid {
+                    let part = repaid.min(share);
+                    Self::add_to(&mut refunds, &record.recipient, part);
+                    repaid -= part;
+                } else if !record.closed && paid {
+                    Self::add_to(&mut refunds, &addr, share);
+                }
+            }
+            // Charged for a cycle nobody was paid from, so nobody else is owed it
+            Self::add_to(&mut refunds, &addr, repaid);
+        }
+
+        let token_client = token::Client::new(&env, &circle.xlm_token);
+        for (addr, amount) in refunds.iter() {
+            // A member who cannot receive the token must not keep the others from their money.
+            // Their refund stays here until they call withdraw_deposit.
+            let sent = token_client
+                .try_transfer(&env.current_contract_address(), &addr, &amount)
+                .is_ok();
+            let mut ms = circle.member_states.get(addr.clone()).unwrap();
+            ms.deposit_amount = amount;
+            ms.deposit_withdrawn = sent;
+            ms.debt = 0;
+            circle.member_states.set(addr, ms);
+        }
+
+        circle.status = CircleStatus::Closed;
+        env.storage().persistent().set(&DataKey::Circle(circle_id), &circle);
+
+        env.events().publish(
+            (symbol_short!("ended"), circle_id),
+            (organizer, circle.current_cycle),
+        );
+
+        Ok(())
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
     // withdraw_deposit
     // Member withdraws their held deposit after circle completion.
     // Blocked if member has outstanding debt.
+    // In a closed circle it pays a refund that could not be delivered by close_circle.
     // ════════════════════════════════════════════════════════════════════════
     pub fn withdraw_deposit(env: Env, member: Address, circle_id: u64) -> Result<(), RoteraError> {
         member.require_auth();
 
         let mut circle = Self::get_circle_or_err(&env, circle_id)?;
 
-        if circle.status != CircleStatus::Completed {
+        if circle.status != CircleStatus::Completed && circle.status != CircleStatus::Closed {
             return Err(RoteraError::CircleNotCompleted);
         }
 
@@ -646,6 +700,30 @@ impl RoteraContract {
     fn get_circle_or_err(env: &Env, circle_id: u64) -> Result<CircleState, RoteraError> {
         env.storage().persistent().get(&DataKey::Circle(circle_id))
             .ok_or(RoteraError::CircleNotFound)
+    }
+
+    /// Locks the deposit and gives the member the next free seat.
+    fn take_seat(env: &Env, circle: &mut CircleState, member: &Address) {
+        token::Client::new(env, &circle.xlm_token).transfer(
+            member,
+            &env.current_contract_address(),
+            &circle.deposit_amount,
+        );
+        circle.member_states.set(member.clone(), MemberState {
+            paid_deposit: true,
+            deposit_amount: circle.deposit_amount,
+            total_contributed: 0,
+            missed_cycles: 0,
+            debt: 0,
+            payout_position: circle.payout_order.len(), // 0-based join order
+            has_received_payout: false,
+            deposit_withdrawn: false,
+        });
+        circle.payout_order.push_back(member.clone());
+    }
+
+    fn add_to(amounts: &mut Map<Address, i128>, member: &Address, amount: i128) {
+        amounts.set(member.clone(), amounts.get(member.clone()).unwrap_or(0) + amount);
     }
 
     fn next_circle_id(env: &Env) -> u64 {

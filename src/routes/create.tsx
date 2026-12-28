@@ -4,10 +4,11 @@ import { Minus, Plus } from "lucide-react";
 import { CopyLink } from "@/components/circle/CopyLink";
 import { ExplorerLink } from "@/components/circle/ExplorerLink";
 import { Notice } from "@/components/circle/Notice";
+import { TopUp } from "@/components/circle/TopUp";
 import { Roundtable } from "@/components/roundtable/Roundtable";
 import { ConnectButton } from "@/components/wallet/ConnectButton";
 import { PageScene } from "@/components/world/PageScene";
-import { useCreateCircle } from "@/hooks/useSorobanQueries";
+import { useCreateCircle, useUsdcGap } from "@/hooks/useSorobanQueries";
 import { TOKENS, type TokenCode } from "@/lib/network";
 import { trackEvent } from "@/lib/posthog";
 import { CADENCES, cadenceLabel, MAX_CYCLE, MIN_CYCLE, UNITS } from "@/lib/rotera";
@@ -43,6 +44,7 @@ const MAX_SEATS = 12;
 
 function CreateCircle() {
   const connected = useRotera((s) => s.wallet === "connected");
+  const address = useRotera((s) => s.address);
   const setActiveCircleId = useRotera((s) => s.setActiveCircleId);
   const create = useCreateCircle();
 
@@ -61,6 +63,9 @@ function CreateCircle() {
   const seconds = period === "own" ? Math.round(Number(ownCount) * UNITS[ownUnit]) : period;
   const periodOk = seconds >= MIN_CYCLE && seconds <= MAX_CYCLE;
   const units = share > 0 && share < 1e9 ? toUnits(share) : 0n;
+  // Creating takes the first seat, and a seat locks a deposit.
+  const deposit = units / 10n;
+  const gap = useUsdcGap(connected ? address : null, deposit, token);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -106,7 +111,7 @@ function CreateCircle() {
       }
       table={
         <Roundtable
-          seats={freeSeats(seats)}
+          seats={freeSeats(seats).map((s, i) => (i ? s : { ...s, name: "You" }))}
           currentSeat={0}
           size={520}
           idle={false}
@@ -126,16 +131,18 @@ function CreateCircle() {
             <CopyLink circleId={made.circleId} />
           </div>
           <p className="mt-5 text-muted-foreground">
-            You don't have a seat yet. Take yours like everybody else
-            {random ? "." : ": the order of joining is the order of payouts."}
+            You have seat 1, so the first pot is yours.{" "}
+            {random
+              ? "The contract shuffles the others when the last seat is taken."
+              : "The others follow in the order they join."}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
-              to="/join/$circleId"
-              params={{ circleId: made.circleId }}
+              to="/circle"
+              search={{ circleId: Number(made.circleId) }}
               className="btn btn-kajal"
             >
-              Take my seat
+              Go to the circle
             </Link>
             <button type="button" onClick={() => create.reset()} className="btn btn-line">
               Start another
@@ -272,8 +279,8 @@ function CreateCircle() {
                 <span className="block font-semibold">Shuffle the payout order</span>
                 <span className="text-muted-foreground">
                   {random
-                    ? "The contract draws the order from the ledger when the last seat is taken."
-                    : "Off: whoever joins first is paid first."}
+                    ? "You get the first pot. The contract draws the order of the others when the last seat is taken."
+                    : "Off: you get the first pot, then the others in the order they join."}
                 </span>
               </span>
             </label>
@@ -286,11 +293,19 @@ function CreateCircle() {
                 k="Full rotation"
                 v={`${seats} cycles${periodOk ? ` · ${cadenceLabel(seconds).toLowerCase()}` : ""}`}
               />
-              <Row k="Deposit, returned at the end" v={money(units / 10n, token)} />
+              <Row k="Your deposit, locked today" v={money(deposit, token)} />
             </dl>
+            <p className="mt-4 text-muted-foreground">
+              Creating the circle takes seat 1 for you. The deposit comes back at the end.
+            </p>
+            <TopUp {...gap} />
             {error && <Notice className="mt-5">{error}</Notice>}
             {connected ? (
-              <button type="submit" disabled={create.isPending} className="btn btn-pot mt-6 w-full">
+              <button
+                type="submit"
+                disabled={create.isPending || gap.missing > 0n}
+                className="btn btn-pot mt-6 w-full"
+              >
                 {create.isPending ? "Approve it in your wallet…" : "Create circle"}
               </button>
             ) : (

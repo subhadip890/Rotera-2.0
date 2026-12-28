@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, IssuerFlags, Ledger},
     token::{Client as TokenClient, StellarAssetClient},
     Address, Bytes, Env, Vec,
 };
@@ -12,6 +12,8 @@ use soroban_sdk::{
 /// Deploy and fund a mock Stellar asset contract (native XLM stand-in)
 fn setup_token(env: &Env, admin: &Address) -> Address {
     let token_id = env.register_stellar_asset_contract_v2(admin.clone());
+    // Lets a test freeze a member's balance, so that they cannot be paid
+    token_id.issuer().set_flag(IssuerFlags::RevocableFlag);
     token_id.address()
 }
 
@@ -85,7 +87,7 @@ fn activate_circle_with_token(
     members: &Vec<Address>,
 ) -> (Address, u64) {
     let (token, circle_id) = setup_funded_circle(env, client, members);
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
     (token, circle_id)
@@ -101,6 +103,7 @@ fn test_create_circle_success() {
     let client = deploy_contract(&env);
     let admin = Address::generate(&env);
     let token = setup_token(&env, &admin);
+    fund_address(&env, &token, &admin, &organizer, 10_0000000);
 
     let circle_id = client.create_circle(
         &organizer,
@@ -118,7 +121,10 @@ fn test_create_circle_success() {
     assert_eq!(state.member_count, 5);
     assert_eq!(state.contribution_amount, 100_0000000);
     assert_eq!(state.cycle_length_days, 7);
-    assert_eq!(state.payout_order.len(), 0); // no members yet
+    // Creating takes seat 1 and locks the deposit
+    assert_eq!(state.payout_order, Vec::from_array(&env, [organizer.clone()]));
+    assert!(state.member_states.get(organizer.clone()).unwrap().paid_deposit);
+    assert_eq!(TokenClient::new(&env, &token).balance(&organizer), 0);
 }
 
 #[test]
@@ -180,8 +186,7 @@ fn test_join_circle_partial_stays_filling() {
     let client = deploy_contract(&env);
     let (_, circle_id) = setup_funded_circle(&env, &client, &members);
 
-    // Only 2 of 5 join
-    client.join_circle(&members.get(0).unwrap(), &circle_id);
+    // The organizer is in already, so 2 of 5 seats are taken
     client.join_circle(&members.get(1).unwrap(), &circle_id);
 
     let state = client.get_status(&circle_id);
@@ -196,7 +201,7 @@ fn test_join_circle_double_join_panics() {
     let client = deploy_contract(&env);
     let (_, circle_id) = setup_funded_circle(&env, &client, &members);
 
-    let m = members.get(0).unwrap();
+    let m = members.get(1).unwrap();
     client.join_circle(&m, &circle_id);
     client.join_circle(&m, &circle_id); // should panic
 }
@@ -241,15 +246,15 @@ fn test_join_deposits_held_by_contract() {
     );
 
     let token_client = TokenClient::new(&env, &token);
-    let contract_before = token_client.balance(&contract_addr);
+    assert_eq!(token_client.balance(&contract_addr), deposit_amount); // the organizer's
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
     let contract_after = token_client.balance(&contract_addr);
     let total_deposits = deposit_amount * members.len() as i128;
-    assert_eq!(contract_after - contract_before, total_deposits);
+    assert_eq!(contract_after, total_deposits);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -322,7 +327,7 @@ fn test_contribute_transfers_xlm_to_contract() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -387,7 +392,7 @@ fn test_close_cycle_payout_transfers_xlm() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
     for m in members.iter() {
@@ -504,7 +509,7 @@ fn test_withdraw_deposit_after_completion() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -644,7 +649,7 @@ fn test_random_ordering_assigned_at_activation() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -671,8 +676,7 @@ fn test_contribute_inactive_circle_panics() {
     let (env, _, members) = setup_env();
     let client = deploy_contract(&env);
     let (_, circle_id) = setup_funded_circle(&env, &client, &members);
-    // Only 1 member joined — circle still Filling
-    client.join_circle(&members.get(0).unwrap(), &circle_id);
+    // Only the organizer is in, so the circle is still Filling
     client.contribute(&members.get(0).unwrap(), &circle_id); // not active
 }
 
@@ -682,7 +686,6 @@ fn test_close_cycle_inactive_circle_panics() {
     let (env, _, members) = setup_env();
     let client = deploy_contract(&env);
     let (_, circle_id) = setup_funded_circle(&env, &client, &members);
-    client.join_circle(&members.get(0).unwrap(), &circle_id);
     let caller = members.get(0).unwrap();
     client.close_cycle(&caller, &circle_id); // not active
 }
@@ -728,7 +731,7 @@ fn test_cycle_deadline_production_7_days() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -786,7 +789,7 @@ fn test_cycle_deadline_production_7d_value_correct() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
     let state = client.get_status(&circle_id);
@@ -838,7 +841,7 @@ fn test_cycle_deadline_test_mode_30_seconds() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
     let state = client.get_status(&circle_id);
@@ -871,7 +874,7 @@ fn test_cycle_deadline_test_mode_10_seconds() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
     let state = client.get_status(&circle_id);
@@ -899,7 +902,7 @@ fn test_timing_60s_gives_60s_deadline() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() { client.join_circle(&m, &circle_id); }
+    for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
     let state = client.get_status(&circle_id);
     assert_eq!(state.cycle_deadline, now_before + 60,
         "60s test mode: cycle_length_days=60 → deadline = now + 60 seconds");
@@ -926,7 +929,7 @@ fn test_timing_5min_gives_300s_deadline() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() { client.join_circle(&m, &circle_id); }
+    for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
     let state = client.get_status(&circle_id);
     assert_eq!(state.cycle_deadline, now_before + 300,
         "5-minute test mode: cycle_length_days=300 → deadline = now + 300 seconds");
@@ -984,7 +987,7 @@ fn test_production_604800_on_current_contract_is_wrong() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() { client.join_circle(&m, &circle_id); }
+    for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
     let state = client.get_status(&circle_id);
     let deadline = state.cycle_deadline;
 
@@ -1025,7 +1028,7 @@ fn setup_circle_with_debt(
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -1100,7 +1103,7 @@ fn test_repay_debt_transfers_xlm_to_contract() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() { client.join_circle(&m, &circle_id); }
+    for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
 
     // members[0..3] contribute
     for i in 0..4u32 { client.contribute(&members.get(i).unwrap(), &circle_id); }
@@ -1178,7 +1181,7 @@ fn test_repay_debt_full_then_withdraw_deposit() {
         &PayoutOrderType::Manual,
         &token,
     );
-    for m in members.iter() { client.join_circle(&m, &circle_id); }
+    for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
 
     // Cycle 1: members[0..3] pay, members[4] misses
     for i in 0..4u32 { client.contribute(&members.get(i).unwrap(), &circle_id); }
@@ -1263,7 +1266,7 @@ fn test_create_circle_with_duration_gives_exact_deadline() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -1300,7 +1303,7 @@ fn test_close_cycle_zero_contributions_does_not_consume_turn() {
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -1383,7 +1386,7 @@ fn test_close_cycle_repeated_zero_contribution_retries_does_not_multiply_debt() 
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -1446,7 +1449,7 @@ fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_deb
         &token,
     );
 
-    for m in members.iter() {
+    for m in members.iter().skip(1) {
         client.join_circle(&m, &circle_id);
     }
 
@@ -1497,5 +1500,237 @@ fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_deb
     assert_eq!(recipient_final - recipient_before, expected_net_gain);
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// The organizer is always paid first
+// ════════════════════════════════════════════════════════════════════════════
 
+#[test]
+fn test_random_order_keeps_organizer_first() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let admin = Address::generate(&env);
+    let token = setup_token(&env, &admin);
+    for m in members.iter() {
+        fund_address(&env, &token, &admin, &m, 1000_0000000);
+    }
 
+    let mut shuffled = false;
+    for i in 0..20u64 {
+        env.ledger().with_mut(|li| { li.timestamp += 977 * (i + 1); });
+        let circle_id = client.create_circle(
+            &organizer, &circle_name(&env), &50_0000000, &7, &5u32, &PayoutOrderType::RandomPending, &token,
+        );
+        for m in members.iter().skip(1) { client.join_circle(&m, &circle_id); }
+
+        let state = client.get_status(&circle_id);
+        assert_eq!(state.payout_order.get(0).unwrap(), organizer);
+        for (pos, m) in state.payout_order.iter().enumerate() {
+            assert_eq!(state.member_states.get(m).unwrap().payout_position, pos as u32);
+        }
+        for m in members.iter() { assert!(state.payout_order.contains(&m)); }
+        shuffled |= state.payout_order != members;
+    }
+    assert!(shuffled, "the other seats are still shuffled");
+}
+
+#[test]
+fn test_organizer_receives_first_pot() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    let balance = TokenClient::new(&env, &token);
+
+    for m in members.iter() { client.contribute(&m, &circle_id); }
+    let before = balance.balance(&organizer);
+    next_cycle(&env, &client, &organizer, circle_id);
+    assert_eq!(balance.balance(&organizer) - before, 250_0000000);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// close_circle tests
+// Every member starts with 505 XLM: a 5 XLM deposit and ten shares of 50 XLM.
+// ════════════════════════════════════════════════════════════════════════════
+
+const START: i128 = 505_0000000;
+const SHARE: i128 = 50_0000000;
+
+fn next_cycle(env: &Env, client: &RoteraContractClient, caller: &Address, circle_id: u64) {
+    env.ledger().with_mut(|li| { li.timestamp += 8 * 86400; });
+    client.close_cycle(caller, &circle_id);
+}
+
+/// What each member has won or lost since the start. The contract must be empty by then.
+fn results(env: &Env, client: &RoteraContractClient, token: &Address, members: &Vec<Address>) -> [i128; 5] {
+    let balance = TokenClient::new(env, token);
+    assert_eq!(balance.balance(&client.address), 0, "nothing may stay behind");
+    core::array::from_fn(|i| balance.balance(&members.get(i as u32).unwrap()) - START)
+}
+
+#[test]
+fn test_close_circle_while_filling_refunds_deposits() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = setup_funded_circle(&env, &client, &members);
+    client.join_circle(&members.get(1).unwrap(), &circle_id);
+
+    client.close_circle(&organizer, &circle_id);
+
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+    assert_eq!(client.get_status(&circle_id).status, CircleStatus::Closed);
+}
+
+#[test]
+fn test_close_circle_mid_cycle_refunds_shares_and_deposits() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    for m in members.iter().take(3) { client.contribute(&m, &circle_id); }
+
+    client.close_circle(&organizer, &circle_id);
+
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+    let state = client.get_status(&circle_id);
+    let paid = state.member_states.get(members.get(1).unwrap()).unwrap();
+    assert_eq!(paid.deposit_amount, 55_0000000);
+    assert!(paid.deposit_withdrawn);
+}
+
+#[test]
+fn test_close_circle_after_payout_keeps_paid_pots() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    for m in members.iter() { client.contribute(&m, &circle_id); }
+    next_cycle(&env, &client, &organizer, circle_id);
+    client.contribute(&members.get(2).unwrap(), &circle_id); // cycle 2, comes back
+
+    client.close_circle(&organizer, &circle_id);
+
+    assert_eq!(
+        results(&env, &client, &token, &members),
+        [4 * SHARE, -SHARE, -SHARE, -SHARE, -SHARE],
+    );
+}
+
+#[test]
+fn test_close_circle_sends_repaid_debt_to_the_short_recipient() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    // Members 3 and 4 miss cycle 1. Member 3 pays back 20 of 50, member 4 nothing.
+    for m in members.iter().take(3) { client.contribute(&m, &circle_id); }
+    next_cycle(&env, &client, &organizer, circle_id);
+    client.repay_debt(&members.get(3).unwrap(), &circle_id, &20_0000000);
+
+    client.close_circle(&organizer, &circle_id);
+
+    assert_eq!(
+        results(&env, &client, &token, &members),
+        [2 * SHARE + 20_0000000, -SHARE, -SHARE, -20_0000000, 0],
+    );
+    let debtor = client.get_status(&circle_id).member_states.get(members.get(4).unwrap()).unwrap();
+    assert_eq!(debtor.debt, 0);
+}
+
+#[test]
+fn test_close_circle_returns_debt_repaid_for_a_cycle_nobody_paid() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    next_cycle(&env, &client, &organizer, circle_id); // nobody paid: everybody owes 50
+    client.repay_debt(&members.get(1).unwrap(), &circle_id, &SHARE);
+    client.contribute(&members.get(1).unwrap(), &circle_id);
+
+    client.close_circle(&organizer, &circle_id);
+
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+}
+
+#[test]
+fn test_close_circle_leaves_other_circles_alone() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, first) = activate_circle_with_token(&env, &client, &members);
+    let second = client.create_circle(
+        &organizer, &circle_name(&env), &SHARE, &7, &5u32, &PayoutOrderType::Manual, &token,
+    );
+    client.contribute(&members.get(1).unwrap(), &first);
+
+    client.close_circle(&organizer, &first);
+
+    // Only the deposit of the second circle is left
+    assert_eq!(TokenClient::new(&env, &token).balance(&client.address), 5_0000000);
+    assert_eq!(client.get_status(&second).status, CircleStatus::Filling);
+}
+
+#[test]
+fn test_close_circle_undeliverable_refund_can_be_withdrawn_later() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    let blocked = members.get(2).unwrap();
+    client.contribute(&blocked, &circle_id);
+    let asset = StellarAssetClient::new(&env, &token);
+    asset.set_authorized(&blocked, &false);
+
+    client.close_circle(&organizer, &circle_id);
+    let balance = TokenClient::new(&env, &token);
+    assert_eq!(balance.balance(&members.get(1).unwrap()), START);
+    assert_eq!(balance.balance(&client.address), 55_0000000);
+
+    asset.set_authorized(&blocked, &true);
+    client.withdraw_deposit(&blocked, &circle_id);
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #24)")]
+fn test_close_circle_by_member_panics() {
+    let (env, _, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (_, circle_id) = activate_circle_with_token(&env, &client, &members);
+    client.close_circle(&members.get(1).unwrap(), &circle_id);
+}
+
+#[test]
+#[should_panic(expected = "Unauthorized function call for address")]
+fn test_close_circle_needs_the_organizers_signature() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (_, circle_id) = activate_circle_with_token(&env, &client, &members);
+    env.set_auths(&[]);
+    client.close_circle(&organizer, &circle_id);
+}
+
+#[test]
+fn test_closed_circle_accepts_nothing_more() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (_, circle_id) = activate_circle_with_token(&env, &client, &members);
+    client.close_circle(&organizer, &circle_id);
+    env.ledger().with_mut(|li| { li.timestamp += 8 * 86400; });
+
+    let m = members.get(1).unwrap();
+    let extra = Address::generate(&env);
+    assert_eq!(client.try_close_circle(&organizer, &circle_id), Err(Ok(RoteraError::CircleAlreadyClosed)));
+    assert_eq!(client.try_join_circle(&extra, &circle_id), Err(Ok(RoteraError::CircleNotFilling)));
+    assert_eq!(client.try_contribute(&m, &circle_id), Err(Ok(RoteraError::CircleNotActive)));
+    assert_eq!(client.try_close_cycle(&m, &circle_id), Err(Ok(RoteraError::CircleNotActive)));
+    assert_eq!(client.try_repay_debt(&m, &circle_id, &1), Err(Ok(RoteraError::NoOutstandingDebt)));
+    assert_eq!(client.try_withdraw_deposit(&m, &circle_id), Err(Ok(RoteraError::DepositAlreadyWithdrawn)));
+}
+
+#[test]
+fn test_completed_circle_cannot_be_closed() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (_, circle_id) = activate_circle_with_token(&env, &client, &members);
+    for _ in 0..members.len() {
+        for m in members.iter() { client.contribute(&m, &circle_id); }
+        next_cycle(&env, &client, &organizer, circle_id);
+    }
+    assert_eq!(
+        client.try_close_circle(&organizer, &circle_id),
+        Err(Ok(RoteraError::CircleAlreadyCompleted)),
+    );
+}

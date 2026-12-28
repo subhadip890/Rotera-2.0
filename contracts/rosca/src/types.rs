@@ -8,6 +8,7 @@ pub enum CircleStatus {
     Filling,    // waiting for members to join up to member_count
     Active,     // contributions and payouts happening
     Completed,  // all cycles done
+    Closed,     // ended early by the organizer, everything held was refunded
 }
 
 #[contracttype]
@@ -25,7 +26,7 @@ pub enum PayoutOrderType {
 pub struct MemberState {
     /// Whether the member has paid their entry deposit
     pub paid_deposit: bool,
-    /// Amount held as deposit (10% of contribution_amount)
+    /// Amount held as deposit (10% of contribution_amount). In a closed circle: the whole refund
     pub deposit_amount: i128,
     /// Cumulative amount contributed across all cycles
     pub total_contributed: i128,
@@ -37,7 +38,7 @@ pub struct MemberState {
     pub payout_position: u32,
     /// Whether this member has already received their one payout
     pub has_received_payout: bool,
-    /// Whether this member's deposit has been refunded after completion
+    /// Whether this member's deposit has been refunded after completion, or their refund after closing
     pub deposit_withdrawn: bool,
 }
 

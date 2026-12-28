@@ -33,6 +33,7 @@ export const Route = createFileRoute("/history")({
 const EVENTS = {
   circle_created: "Circle started",
   circle_joined: "Seat taken",
+  circle_closed: "Circle closed",
   contribution: "Share paid",
   cycle_closed: "Pot paid out",
   debt_repaid: "Debt paid back",
@@ -88,6 +89,7 @@ function History() {
           Record of circle #{circleId} · {circle.member_count} seats ·{" "}
           {cadenceLabel(circle.cycle_seconds)} ·{" "}
           {circle.payout_order_type === "RandomPending" ? "shuffled order" : "order of joining"}
+          {circle.status === "Closed" && " · closed early"}
         </span>
       }
       action={<CirclePicker value={circleId} onPick={setActiveCircleId} />}
@@ -145,7 +147,13 @@ function Turns({ circle }: { circle: OnChainCircle }) {
                 {truncateAddr(member)}
               </span>
               <span className="mt-1 text-sm font-semibold">
-                {closed ? "Paid out" : current ? "Now" : "To come"}
+                {closed
+                  ? "Paid out"
+                  : current
+                    ? "Now"
+                    : circle.status === "Closed"
+                      ? "Not paid out"
+                      : "To come"}
               </span>
             </li>
           );
@@ -161,7 +169,11 @@ function Payouts({ circle }: { circle: OnChainCircle }) {
     return (
       <section className="panel p-5">
         <h2 className="text-xl font-bold">Payouts</h2>
-        <p className="mt-1 text-muted-foreground">The first one shows up when a cycle closes.</p>
+        <p className="mt-1 text-muted-foreground">
+          {circle.status === "Closed"
+            ? "The circle was closed before the first one."
+            : "The first one shows up when a cycle closes."}
+        </p>
       </section>
     );
   }
@@ -207,7 +219,9 @@ function Members({ circle }: { circle: OnChainCircle }) {
             <td className={owes ? "font-semibold text-vermilion" : undefined}>
               {owes ? money(owes, circle.token) : "—"}
             </td>
-            <td>{state?.has_received_payout ? "Yes" : "Not yet"}</td>
+            <td>
+              {state?.has_received_payout ? "Yes" : circle.status === "Closed" ? "No" : "Not yet"}
+            </td>
           </tr>
         );
       })}
