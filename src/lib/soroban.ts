@@ -5,7 +5,6 @@
 import type { rpc, Transaction, xdr } from "@stellar/stellar-sdk";
 import { trackEvent } from "@/lib/posthog";
 import { captureException } from "@/lib/sentry";
-import { recordCircleEventToSupabase, type CircleEventRecord } from "@/lib/supabase";
 import {
   CONTRACT_ID,
   NETWORK_PASSPHRASE,
@@ -47,6 +46,7 @@ export interface OnChainCircle {
   status: "Filling" | "Active" | "Completed" | "Closed";
   current_cycle: number;
   /** Unix seconds. */
+  created_at: number;
   cycle_deadline: number;
   payout_order_type: "Manual" | "RandomPending";
   payout_order: string[];
@@ -126,6 +126,7 @@ export async function getCircleStateOnChain(id: string | number): Promise<OnChai
     member_count: raw.member_count,
     status: raw.status[0],
     current_cycle: raw.current_cycle,
+    created_at: Number(raw.created_at),
     cycle_deadline: Number(raw.cycle_deadline),
     payout_order_type: raw.payout_order_type[0],
     payout_order: raw.payout_order,
@@ -223,23 +224,19 @@ async function invoke(method: string, args: (on: Chain, me: xdr.ScVal) => xdr.Sc
   return { address, hash, value: done.returnValue && sdk.scValToNative(done.returnValue) };
 }
 
-/** Keeps a copy for the record page. The chain is what counts, so nobody waits for this. */
+/** Counts it in the product analytics, when those are set up. */
 function log(
-  event_type: CircleEventRecord["event_type"],
+  event: string,
   circleId: string | number,
-  { address, hash }: { address: string; hash: string },
+  hash: string,
   amount: bigint,
   token: string,
 ) {
-  const circle_id = String(circleId);
-  trackEvent(event_type, { circle_id, amount: fromUnits(amount), token, tx_hash: hash });
-  void recordCircleEventToSupabase({
-    circle_id,
-    event_type,
-    wallet_address: address,
-    amount_xlm: fromUnits(amount),
+  trackEvent(event, {
+    circle_id: String(circleId),
+    amount: fromUnits(amount),
+    token,
     tx_hash: hash,
-    details: { token },
   });
 }
 
@@ -261,16 +258,16 @@ export async function submitCreateCircle(terms: {
     new sdk.Address(TOKENS[terms.token]).toScVal(),
   ]);
   const circleId = String(sent.value);
-  log("circle_created", circleId, sent, terms.contribution, terms.token);
+  log("circle_created", circleId, sent.hash, terms.contribution, terms.token);
   return { circleId, txHash: sent.hash };
 }
 
 /** The calls that only need to know who and which circle. */
 const forCircle =
-  (method: string, event: CircleEventRecord["event_type"]) =>
+  (method: string, event: string) =>
   async (circleId: string | number, amount: bigint, token: string) => {
     const sent = await invoke(method, (on, me) => [me, circleArg(on, circleId)]);
-    log(event, circleId, sent, amount, token);
+    log(event, circleId, sent.hash, amount, token);
     return { txHash: sent.hash };
   };
 
@@ -292,7 +289,7 @@ export async function submitRepayDebt(circleId: string | number, amount: bigint,
     circleArg(on, circleId),
     on.sdk.nativeToScVal(amount, { type: "i128" }),
   ]);
-  log("debt_repaid", circleId, sent, amount, token);
+  log("debt_repaid", circleId, sent.hash, amount, token);
   return { txHash: sent.hash };
 }
 

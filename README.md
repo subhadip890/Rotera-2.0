@@ -85,7 +85,7 @@ Rotera existed before this hackathon. The contract and a first interface are fro
 | Stage        | three.js, one canvas behind every page ([`DESIGN.md`](DESIGN.md))          |
 | Scrolling    | Lenis on top of native scroll                                              |
 
-The chain is the only source of truth: every circle on screen is read from the contract. Contract functions are listed in [`contracts/README.md`](contracts/README.md).
+The chain is the only source of truth: every circle on screen is read from the contract, and its list of transactions from the ledger. There is no database behind it. Contract functions are listed in [`contracts/README.md`](contracts/README.md).
 
 ## Checks
 
@@ -100,13 +100,13 @@ To deploy your own contract, run `./contracts/deploy.sh` with the Stellar CLI. T
 
 All of these can be left out. Set them in `.env` or at your host.
 
-| Variable                                                                      | What for                                                                                                                    |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_SOROBAN_CONTRACT_ID`                                                    | Your own deployment of the current contract                                                                                 |
-| `VITE_SOROBAN_RPC_URL`, `VITE_HORIZON_URL`, `VITE_SOROBAN_NETWORK_PASSPHRASE` | Other endpoints                                                                                                             |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`                                 | Feedback form, a list of transactions on the record page, instant updates. Tables: [`docs/supabase.sql`](docs/supabase.sql) |
-| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`                                       | Product analytics                                                                                                           |
-| `VITE_SENTRY_DSN`                                                             | Error reports                                                                                                               |
+| Variable                                                                      | What for                                                       |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `VITE_SOROBAN_CONTRACT_ID`                                                    | Your own deployment of the current contract                    |
+| `VITE_SOROBAN_RPC_URL`, `VITE_HORIZON_URL`, `VITE_SOROBAN_NETWORK_PASSPHRASE` | Other endpoints                                                |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`                                 | Feedback form. Table: [`docs/supabase.sql`](docs/supabase.sql) |
+| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`                                       | Product analytics                                              |
+| `VITE_SENTRY_DSN`                                                             | Error reports                                                  |
 
 ## What it does not do yet
 

@@ -5,7 +5,7 @@ import { CirclePicker } from "@/components/circle/CirclePicker";
 import { ExplorerLink } from "@/components/circle/ExplorerLink";
 import { ConnectButton } from "@/components/wallet/ConnectButton";
 import { PageScene } from "@/components/world/PageScene";
-import { useCircleEvents, useCircleState, useUserCircles } from "@/hooks/useSorobanQueries";
+import { useCircleHistory, useCircleState, useUserCircles } from "@/hooks/useSorobanQueries";
 import { CONTRACT_ID } from "@/lib/network";
 import { cadenceLabel, truncateAddr } from "@/lib/rotera";
 import { money, type OnChainCircle } from "@/lib/soroban";
@@ -30,22 +30,12 @@ export const Route = createFileRoute("/history")({
   component: History,
 });
 
-const EVENTS = {
-  circle_created: "Circle started",
-  circle_joined: "Seat taken",
-  circle_closed: "Circle closed",
-  contribution: "Share paid",
-  cycle_closed: "Pot paid out",
-  debt_repaid: "Debt paid back",
-  deposit_withdrawn: "Deposit taken back",
-};
-
 function History() {
   const { wallet, address, activeCircleId, setActiveCircleId } = useRotera();
   const { data: mine } = useUserCircles(address);
   const circleId = activeCircleId ?? mine?.at(-1)?.toString() ?? null;
   const { data: circle, isLoading, isError } = useCircleState(circleId);
-  const { data: events = [] } = useCircleEvents(circleId);
+  const history = useCircleHistory(circleId, circle);
 
   if (isLoading) {
     return (
@@ -99,23 +89,34 @@ function History() {
         <Payouts circle={circle} />
         <Members circle={circle} />
       </div>
-      {events.length > 0 && (
-        <div className="mt-5">
+      <div className="mt-5">
+        {history.data ? (
           <Table title="Transactions" head={["What", "Wallet", "Amount", "Transaction", "When"]}>
-            {events.map((event) => (
-              <tr key={event.id ?? event.tx_hash}>
-                <td className="font-semibold">{EVENTS[event.event_type]}</td>
-                <td title={event.wallet_address}>{truncateAddr(event.wallet_address)}</td>
+            {history.data.map((move) => (
+              <tr key={move.hash}>
+                <td className="font-semibold">{move.what}</td>
+                <td title={move.wallet}>{truncateAddr(move.wallet)}</td>
+                <td>{move.amount ? money(move.amount, circle.token) : "—"}</td>
                 <td>
-                  {event.amount_xlm} {event.details?.token ?? circle.token}
+                  <ExplorerLink kind="tx" id={move.hash} />
                 </td>
-                <td>{event.tx_hash && <ExplorerLink kind="tx" id={event.tx_hash} />}</td>
-                <td>{event.created_at && new Date(event.created_at).toLocaleString()}</td>
+                <td>
+                  {move.at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                </td>
               </tr>
             ))}
           </Table>
-        </div>
-      )}
+        ) : history.isError ? (
+          <section className="panel p-5">
+            <h2 className="text-xl font-bold">Transactions</h2>
+            <p className="mt-1 text-muted-foreground">
+              We couldn't read them from Stellar just now. We'll keep trying.
+            </p>
+          </section>
+        ) : (
+          <div aria-hidden className="skeleton h-64 rounded-2xl" />
+        )}
+      </div>
       <p className="chain-note mt-5">
         Read live from contract <ExplorerLink kind="contract" id={CONTRACT_ID} /> on Stellar
         testnet.

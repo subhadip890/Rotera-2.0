@@ -1,7 +1,7 @@
 /** The chain as React Query sees it. This is the only source of truth for circles. */
-import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { buyUsdc, quoteUsdc, usdcBalance } from "@/lib/funds";
+import { circleHistory } from "@/lib/history";
 import { captureException } from "@/lib/sentry";
 import {
   getCircleStateOnChain,
@@ -13,20 +13,11 @@ import {
   submitJoinCircle,
   submitRepayDebt,
   submitWithdrawDeposit,
+  type OnChainCircle,
 } from "@/lib/soroban";
-import { fetchCircleEventsFromSupabase, hasSupabase, subscribeCircleEvents } from "@/lib/supabase";
 
-/** The circle, kept fresh by polling, and at once when Supabase reports an event. */
+/** The circle, kept fresh by polling. */
 export function useCircleState(circleId: string | null) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (!circleId) return;
-    return subscribeCircleEvents(circleId, () => {
-      void queryClient.invalidateQueries({ queryKey: ["circle", circleId] });
-      void queryClient.invalidateQueries({ queryKey: ["circleEvents", circleId] });
-    });
-  }, [circleId, queryClient]);
-
   return useQuery({
     queryKey: ["circle", circleId],
     queryFn: () => getCircleStateOnChain(circleId!),
@@ -46,12 +37,17 @@ export function useUserCircles(address: string | null) {
   });
 }
 
-export function useCircleEvents(circleId: string | null) {
+/** Every transaction of the circle. One request per member, so it is not asked for often. */
+export function useCircleHistory(
+  circleId: string | null,
+  circle: OnChainCircle | null | undefined,
+) {
   return useQuery({
-    queryKey: ["circleEvents", circleId],
-    queryFn: () => fetchCircleEventsFromSupabase(circleId!),
-    enabled: hasSupabase && circleId !== null,
-    staleTime: 5_000,
+    queryKey: ["circleHistory", circleId],
+    queryFn: () => circleHistory(circleId!, circle!),
+    enabled: Boolean(circleId && circle),
+    refetchInterval: 30_000,
+    staleTime: 10_000,
   });
 }
 
