@@ -1,5 +1,5 @@
 /*
- * The film is a pure function of time: any frame can be asked for, in any order, and comes
+ * The story is a pure function of time: any frame can be asked for, in any order, and comes
  * out the same. Nothing in here keeps state.
  */
 export type Track = (t: number) => number;

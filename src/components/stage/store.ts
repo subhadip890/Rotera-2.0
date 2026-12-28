@@ -16,8 +16,6 @@ type StageState = {
   slot: HTMLElement | null;
   /** Whose names stand on the table: the page's own circle, or the example circle of the story. */
   act: "live" | "story";
-  /** Set while the film plays over the page. */
-  film: { playing: boolean; sound: boolean } | null;
 };
 
 /** What the page asks of the stage. Presentation only: nothing here knows about the contract. */
@@ -27,7 +25,6 @@ export const useStage = create<StageState>(() => ({
   table: null,
   slot: null,
   act: "live",
-  film: null,
 }));
 
 /** Read on every frame, so it stays outside React. */
@@ -36,8 +33,6 @@ export const cue = {
   story: null as number | null,
   /** A sheet of the page lies over the whole stage, so there is nothing to draw. */
   hidden: false,
-  /** Seconds into the film while it plays. */
-  film: 0,
   /** The second of the story on screen right now. The picture follows scroll a little softly. */
   now: 6,
 };

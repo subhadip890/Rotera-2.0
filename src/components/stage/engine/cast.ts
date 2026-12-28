@@ -32,7 +32,7 @@ function join(group: THREE.Group, parts: THREE.BufferGeometry[], material: THREE
 }
 
 /** Folds thirty-odd turned pieces into a handful of draws. Painted ones keep their own sheet. */
-export function fold(group: THREE.Group) {
+function fold(group: THREE.Group) {
   const lots = { gloss: [] as THREE.BufferGeometry[], matte: [] as THREE.BufferGeometry[] };
   const ink: THREE.BufferGeometry[] = [];
   let gloss: THREE.MeshPhysicalMaterial | undefined;

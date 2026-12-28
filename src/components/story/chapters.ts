@@ -1,19 +1,6 @@
 import type { SeatStatus } from "@/lib/rotera";
 import type { TableProps } from "@/components/world/types";
-import { PAID_AT, SAMIR, SUNDAY_SIX, WEEK_AT, type BeatId } from "@/components/stage/beats";
-import type { Tone } from "@/components/stage/tones";
-
-/** Paint of the signboard in each beat. It has to stand out from the set behind it. */
-export const BOARDS: Record<BeatId, Tone> = {
-  opening: "indigo",
-  strings: "marigold",
-  "how-it-works": "indigo",
-  "pay-your-share": "peacock",
-  "take-your-turn": "rani",
-  "samir-is-late": "vermilion",
-  "six-weeks": "leaf",
-  "pull-up-a-seat": "rani",
-};
+import { PAID_AT, SAMIR, SUNDAY_SIX, WEEK_AT } from "@/components/stage/beats";
 
 const table = (status: (i: number) => SeatStatus, currentSeat: number, fill: number) => ({
   seats: SUNDAY_SIX.map((name, i) => ({ id: name, name, status: status(i) })),

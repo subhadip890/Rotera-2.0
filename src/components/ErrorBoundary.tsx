@@ -4,22 +4,20 @@ import { PageScene } from "@/components/world/PageScene";
 
 interface Props {
   children: ReactNode;
-  fallback?: ReactNode;
 }
 
 interface State {
   hasError: boolean;
-  error: Error | null;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
   override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -31,25 +29,18 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = (): void => {
-    this.setState({ hasError: false, error: null });
-    if (typeof window !== "undefined") {
-      window.location.reload();
-    }
+    this.setState({ hasError: false });
+    window.location.reload();
   };
 
   override render(): ReactNode {
     if (this.state.hasError) {
-      if (this.props.fallback) {
-        return this.props.fallback;
-      }
-
       return (
         <PageScene
           tone="indigo"
-          board="vermilion"
           short
           title="Something unexpected happened"
-          lead="We encountered an issue displaying this component. You can reload the page or head back to safety."
+          lead="This page stopped working. Your circle is safe on Stellar. Reload the page to go on."
         >
           <div className="flex flex-wrap justify-center gap-3">
             <button type="button" onClick={this.handleReset} className="btn btn-pot">

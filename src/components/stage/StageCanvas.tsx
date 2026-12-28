@@ -1,8 +1,7 @@
 import { useEffect, useRef } from "react";
 import { SeatLabels } from "@/components/world/SeatLabels";
 import { SUNDAY_SIX } from "./beats";
-import { film, OUT_OF_STEP } from "./film";
-import { cue, useStage, type StageStatus } from "./store";
+import { useStage, type StageStatus } from "./store";
 
 const EXAMPLE = SUNDAY_SIX.map((name) => ({ id: name, name, status: "waiting" as const }));
 
@@ -24,34 +23,6 @@ const report = (status: StageStatus) => {
   useStage.setState({ status });
 };
 
-/** Keeps the music on the same second as the film, and silent until somebody asks for it. */
-function useMusic() {
-  const on = useStage((s) => Boolean(s.film?.playing && s.film.sound));
-  useEffect(() => {
-    if (!on) return;
-    let left = false;
-    let stop = () => {};
-    void import("./music").then(({ playMusic }) => {
-      if (left) return;
-      const box = playMusic(cue.film);
-      film.heard = box.heard;
-      const check = window.setInterval(() => {
-        const heard = box.heard();
-        if (heard !== null && Math.abs(heard - cue.film) > OUT_OF_STEP) box.seek(cue.film);
-      }, 150);
-      stop = () => {
-        film.heard = null;
-        window.clearInterval(check);
-        box.stop();
-      };
-    });
-    return () => {
-      left = true;
-      stop();
-    };
-  }, [on]);
-}
-
 /**
  * The one stage behind every page. It is mounted once at the root and never leaves, so going
  * to another page turns the same stage instead of loading a new picture.
@@ -61,7 +32,6 @@ export function StageCanvas() {
   const labels = useRef<HTMLDivElement>(null);
   const table = useStage((s) => s.table);
   const act = useStage((s) => s.act);
-  useMusic();
 
   useEffect(() => {
     if (!canvas.current || !labels.current || !hasWebGL()) {

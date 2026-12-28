@@ -1,7 +1,7 @@
 import type { Seat } from "@/components/roundtable/Roundtable";
 
 /** Where the camera stands. Every field is damped towards, never jumped to. */
-export type TableView = {
+type TableView = {
   /** Degrees round the table. 0 looks at it from the front. */
   az?: number;
   /** Degrees above the table. */

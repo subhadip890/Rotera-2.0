@@ -1,957 +1,347 @@
 /**
- * soroban.ts
- *
- * Real Soroban RPC integration layer.
- * Builds, simulates, signs and submits actual Stellar/Soroban transactions.
- * No fake data, no setTimeout simulation, no hardcoded tx hashes.
+ * Everything the app reads from and sends to Stellar. Transactions are built, simulated,
+ * signed by the person's own wallet, sent, and waited for.
  */
-
+import type { rpc, Transaction, xdr } from "@stellar/stellar-sdk";
 import { trackEvent } from "@/lib/posthog";
 import { captureException } from "@/lib/sentry";
-import { recordCircleEventToSupabase } from "@/lib/supabase";
+import { recordCircleEventToSupabase, type CircleEventRecord } from "@/lib/supabase";
 import {
-  connectFreighter,
-  signStellarTx,
-  submitAndConfirmTransaction,
-  WalletConnectionError,
-} from "@/lib/stellar";
+  CONTRACT_ID,
+  NETWORK_PASSPHRASE,
+  RPC_URL,
+  tokenCode,
+  TOKENS,
+  type TokenCode,
+} from "@/lib/network";
+import { signTransaction, walletAddress } from "@/lib/wallet";
 
-// ─── Config ────────────────────────────────────────────────────────────────
-
-const SOROBAN_RPC_URL =
-  import.meta.env.VITE_SOROBAN_RPC_URL || "https://soroban-testnet.stellar.org";
-
-const CONTRACT_ID = import.meta.env.VITE_SOROBAN_CONTRACT_ID || "";
-
-const NETWORK_PASSPHRASE =
-  import.meta.env.VITE_SOROBAN_NETWORK_PASSPHRASE || "Test SDF Network ; September 2015";
-
-// Native XLM asset contract on Testnet (56 chars, ends with YSC)
-const NATIVE_TOKEN_ADDRESS = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
-
-// ─── Types ─────────────────────────────────────────────────────────────────
-
-/** Frontend-friendly representation of on-chain MemberState */
-export interface OnChainMember {
-  address: string;
-  paid_deposit: boolean;
-  deposit_amount: bigint;
-  total_contributed: bigint;
+interface OnChainMember {
   missed_cycles: number;
   debt: bigint;
-  payout_position: number;
   has_received_payout: boolean;
   deposit_withdrawn: boolean;
 }
 
-/** Frontend-friendly cycle record */
-export interface OnChainCycle {
+interface OnChainCycle {
   cycle_number: number;
   recipient: string;
   amount_paid_out: bigint;
   closed: boolean;
   closed_at: number;
-  debt_charged?: boolean;
   contributions: Map<string, boolean>;
 }
 
-/** Frontend-friendly circle state decoded from the contract */
 export interface OnChainCircle {
-  id: bigint;
   name: string;
-  organizer: string;
   contribution_amount: bigint;
   deposit_amount: bigint;
-  cycle_length_days: number;
+  /** How long one cycle runs. */
+  cycle_seconds: number;
   member_count: number;
   status: "Filling" | "Active" | "Completed";
   current_cycle: number;
+  /** Unix seconds. */
   cycle_deadline: number;
   payout_order_type: "Manual" | "RandomPending";
   payout_order: string[];
   member_states: Map<string, OnChainMember>;
   cycles: OnChainCycle[];
-  created_at: number;
-  activated_at: number;
-  randomness_seed: string;
-  xlm_token: string;
+  /** Code of the token this circle saves in. */
+  token: string;
 }
 
-// ─── Low-level RPC helpers ──────────────────────────────────────────────────
-
-async function simulateTransaction(txXdr: string, label?: string): Promise<any> {
-  if (import.meta.env.DEV && label) {
-    console.log(`[Soroban] simulateTransaction → ${label}`);
-  }
-  const res = await fetch(SOROBAN_RPC_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "simulateTransaction",
-      params: { transaction: txXdr },
-    }),
-  });
-  if (!res.ok) throw new Error(`RPC HTTP error: ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(`simulateTransaction error: ${JSON.stringify(data.error)}`);
-  if (import.meta.env.DEV && data.result?.error) {
-    console.error(`[Soroban] simulateTransaction FAILED (${label}):`, data.result.error);
-  }
-  return data.result;
-}
-
-async function getAccount(publicKey: string): Promise<{ sequence: string }> {
-  const res = await fetch(`https://horizon-testnet.stellar.org/accounts/${publicKey}`);
-  if (!res.ok) {
-    if (res.status === 404) {
-      throw new Error(
-        `Account ${publicKey} not found on Testnet. Fund it first at https://friendbot.stellar.org/?addr=${publicKey}`,
-      );
-    }
-    throw new Error(`Horizon HTTP error: ${res.status}`);
-  }
-  return res.json();
-}
-
-// ─── XDR Building with @stellar/stellar-sdk ────────────────────────────────
-// We use dynamic import to avoid SSR issues and ensure the browser build works.
-
-async function getSdk() {
-  // @stellar/stellar-sdk is a browser-compatible ESM package
+/** The SDK is large, so it is only downloaded once something needs the chain. */
+export async function chain() {
   const sdk = await import("@stellar/stellar-sdk");
-  return sdk;
+  return { sdk, server: new sdk.rpc.Server(RPC_URL) };
 }
+type Chain = Awaited<ReturnType<typeof chain>>;
 
-/**
- * Build a contract invocation transaction XDR.
- * Simulates it to get the fees & footprint, then returns the assembled XDR ready for signing.
- */
-async function buildContractTx(
-  method: string,
-  args: any[],
-  sourcePublicKey: string,
-): Promise<string> {
-  const sdk = await getSdk();
-  const { Contract, TransactionBuilder, Networks, BASE_FEE, xdr, SorobanDataBuilder } = sdk;
+// ─── Reading ────────────────────────────────────────────────────────────────
 
-  if (
-    !CONTRACT_ID ||
-    CONTRACT_ID.length !== 56 ||
-    !CONTRACT_ID.startsWith("C") ||
-    CONTRACT_ID.includes("TESTNET")
-  ) {
-    throw new Error(
-      "Smart contract is not deployed yet or VITE_SOROBAN_CONTRACT_ID is invalid. Run 'node contracts/deploy.mjs' to deploy to Testnet.",
-    );
-  }
+/** Any valid address will do as the source of a call that is only simulated. */
+const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
-  const account = await getAccount(sourcePublicKey);
-  const contract = new Contract(CONTRACT_ID);
-
-  const builtTx = new TransactionBuilder(new sdk.Account(sourcePublicKey, account.sequence), {
-    fee: "1000000", // 0.1 XLM max fee; simulation will set actual
+async function read({ sdk, server }: Chain, method: string, ...args: xdr.ScVal[]) {
+  const tx = new sdk.TransactionBuilder(new sdk.Account(NOBODY, "0"), {
+    fee: sdk.BASE_FEE,
     networkPassphrase: NETWORK_PASSPHRASE,
   })
-    .addOperation(contract.call(method, ...args))
+    .addOperation(new sdk.Contract(CONTRACT_ID).call(method, ...args))
+    .setTimeout(60)
+    .build();
+  const answer = await server.simulateTransaction(tx);
+  if (sdk.rpc.Api.isSimulationError(answer)) throw new Error(answer.error);
+  return sdk.scValToNative(answer.result!.retval);
+}
+
+const circleArg = ({ sdk }: Chain, id: string | number) =>
+  sdk.nativeToScVal(BigInt(id), { type: "u64" });
+
+/** Circles from `create_circle_with_duration` keep their length under a key of its own. */
+async function cycleSeconds(on: Chain, id: string | number, legacy: number) {
+  const { sdk, server } = on;
+  const key = sdk.xdr.ScVal.scvVec([sdk.xdr.ScVal.scvSymbol("CircleDuration"), circleArg(on, id)]);
+  const { entries } = await server.getLedgerEntries(
+    sdk.xdr.LedgerKey.contractData(
+      new sdk.xdr.LedgerKeyContractData({
+        contract: new sdk.Address(CONTRACT_ID).toScAddress(),
+        key,
+        durability: sdk.xdr.ContractDataDurability.persistent,
+      }),
+    ),
+  );
+  const stored = entries[0]?.val;
+  if (stored?.type === "contractData") return Number(sdk.scValToNative(stored.contractData.val));
+  // `create_circle` takes numbers up to 3600 as seconds and larger ones as days.
+  return legacy <= 3600 ? legacy : legacy * 86_400;
+}
+
+/** The circle as the contract has it, or null when there is no such circle. */
+export async function getCircleStateOnChain(id: string | number): Promise<OnChainCircle | null> {
+  if (!/^\d+$/.test(String(id).trim())) return null;
+  const on = await chain();
+  // The contract's own structure, as the SDK decodes it.
+  let raw: any;
+  let seconds: number;
+  try {
+    raw = await read(on, "get_circle", circleArg(on, id));
+    seconds = await cycleSeconds(on, id, raw.cycle_length_days);
+  } catch (e) {
+    if (/Error\(Contract, #10\)/.test(String(e))) return null;
+    throw e;
+  }
+  return {
+    name: new TextDecoder().decode(raw.name),
+    contribution_amount: raw.contribution_amount,
+    deposit_amount: raw.deposit_amount,
+    cycle_seconds: seconds,
+    member_count: raw.member_count,
+    status: raw.status[0],
+    current_cycle: raw.current_cycle,
+    cycle_deadline: Number(raw.cycle_deadline),
+    payout_order_type: raw.payout_order_type[0],
+    payout_order: raw.payout_order,
+    member_states: new Map(Object.entries(raw.member_states)),
+    cycles: raw.cycles.map((c: Record<string, never>) => ({
+      ...(c as object),
+      closed_at: Number(c["closed_at"]),
+      contributions: new Map(Object.entries(c["contributions"]!)),
+    })),
+    token: tokenCode(raw.xlm_token),
+  };
+}
+
+/** IDs of every circle this wallet started or joined, oldest first. */
+export async function getMemberCirclesOnChain(address: string): Promise<number[]> {
+  const on = await chain();
+  const ids: bigint[] = await read(on, "get_member_circles", new on.sdk.Address(address).toScVal());
+  return ids.map(Number);
+}
+
+// ─── Sending ────────────────────────────────────────────────────────────────
+
+/** The account a transaction starts from. A new testnet wallet gets its free test XLM first. */
+export async function sourceAccount({ server }: Chain, address: string) {
+  try {
+    return await server.getAccount(address);
+  } catch (e) {
+    if (!/not found/i.test(String(e)) || !NETWORK_PASSPHRASE.startsWith("Test SDF")) throw e;
+    return await server.fundAddress(address).then(() => server.getAccount(address));
+  }
+}
+
+/** Has the wallet sign, sends it, and waits until it is in a ledger. */
+export async function signAndSend({ sdk, server }: Chain, tx: Transaction, address: string) {
+  const signed = await signTransaction(tx.toXDR(), address);
+  const sent = await server.sendTransaction(
+    sdk.TransactionBuilder.fromXDR(signed, NETWORK_PASSPHRASE),
+  );
+  if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
+    throw new Error("Stellar did not accept the transaction. Please try again.");
+  }
+  const done = await server.pollTransaction(sent.hash, {
+    attempts: 40,
+    sleepStrategy: () => 1000,
+  });
+  if (done.status === "FAILED") throw new Error(`The transaction failed. Hash: ${sent.hash}`);
+  if (done.status === "NOT_FOUND") {
+    throw new Error(`Transaction confirmation timed out. Hash: ${sent.hash}`);
+  }
+  return { hash: sent.hash, done: done as rpc.Api.GetSuccessfulTransactionResponse };
+}
+
+/**
+ * Simulates, and adds the limits and fee the transaction needs. With some room: when several
+ * members pay in the same moment, the circle has grown by the time the later ones are applied,
+ * and exact limits would make those fail.
+ */
+async function prepare({ sdk, server }: Chain, tx: Transaction) {
+  const answer = await server.simulateTransaction(tx);
+  if (sdk.rpc.Api.isSimulationError(answer)) throw new Error(answer.error);
+  const { resources, resourceFee } = answer.transactionData.build();
+  const more = (n: number) => Math.ceil(n * 1.25);
+  answer.transactionData
+    .setResources(
+      more(resources.instructions),
+      more(resources.diskReadBytes),
+      more(resources.writeBytes) + 2000,
+    )
+    .setResourceFee(more(Number(resourceFee)) + 50_000);
+  return sdk.rpc.assembleTransaction(tx, answer).build();
+}
+
+/** Calls the contract as the connected wallet. */
+async function invoke(method: string, args: (on: Chain, me: xdr.ScVal) => xdr.ScVal[]) {
+  const address = await walletAddress();
+  const on = await chain();
+  const { sdk } = on;
+  const tx = new sdk.TransactionBuilder(await sourceAccount(on, address), {
+    fee: "100000", // the most to bid for a place in the ledger: 0.01 XLM
+    networkPassphrase: NETWORK_PASSPHRASE,
+  })
+    .addOperation(
+      new sdk.Contract(CONTRACT_ID).call(method, ...args(on, new sdk.Address(address).toScVal())),
+    )
     .setTimeout(300)
     .build();
-
-  // Simulate to get auth + soroban data
-  const simResult = await simulateTransaction(builtTx.toXDR(), method);
-
-  if (simResult.error) {
-    const rawError = String(simResult.error);
-    console.error(`[Soroban simulation error] ${method} raw:`, rawError);
-    captureException(new Error(`Simulation failed for ${method}: ${rawError}`), {
-      context: "buildContractTx",
-      method,
-      rawError,
-    });
-    const userFriendly = mapSorobanError(rawError);
-    throw new Error(userFriendly);
+  let ready: Transaction;
+  try {
+    ready = await prepare(on, tx);
+  } catch (e) {
+    captureException(e, { context: "simulate", method });
+    throw e;
   }
-
-  if (!simResult.results?.[0]?.xdr && !simResult.result) {
-    throw new Error(`Simulation returned no result for ${method}`);
-  }
-
-  // Assemble the transaction with simulation auth and footprint
-  const assembledTx = sdk.rpc?.assembleTransaction
-    ? sdk.rpc.assembleTransaction(builtTx, simResult).build()
-    : builtTx;
-
-  return assembledTx.toXDR();
+  const { hash, done } = await signAndSend(on, ready, address);
+  return { address, hash, value: done.returnValue && sdk.scValToNative(done.returnValue) };
 }
 
-/**
- * Maps raw Soroban host errors / contract errors into clear, user-friendly messages.
- * Preserves the full error in console and Sentry while preventing raw HostError dumps in the UI.
- */
-export function mapSorobanError(rawError: any): string {
-  const errStr =
-    typeof rawError === "string" ? rawError : rawError?.message || JSON.stringify(rawError || "");
-
-  // 1. Contract error codes (RoteraError)
-  const codeMatch =
-    errStr.match(/Error\(Contract,\s*#?(\d+)\)/i) ||
-    errStr.match(/ContractError\((\d+)\)/i) ||
-    errStr.match(/code\s*[:=]\s*#?(\d+)\b/i);
-
-  if (codeMatch && codeMatch[1]) {
-    const code = parseInt(codeMatch[1], 10);
-    switch (code) {
-      case 1:
-        return "Contribution amount must be greater than 0 XLM.";
-      case 2:
-        return "Member count must be between 3 and 12.";
-      case 3:
-        return "Cycle duration must be greater than 0.";
-      case 4:
-        return "Repayment amount must be greater than 0.";
-      case 5:
-        return "Repayment amount exceeds your outstanding debt.";
-      case 6:
-        return "You have no outstanding debt on this circle.";
-      case 10:
-        return "Circle not found on the contract.";
-      case 11:
-        return "This circle is no longer accepting new members.";
-      case 12:
-        return "This circle isn't active yet.";
-      case 13:
-        return "This circle has already completed all cycles.";
-      case 14:
-        return "This circle is full — all seats are taken.";
-      case 15:
-        return "Circle is still running. Deposits can only be withdrawn after completion.";
-      case 20:
-      case 23:
-        return "Your wallet is not a member of this circle.";
-      case 21:
-        return "You have already joined this circle.";
-      case 22:
-        return "You've already paid for this cycle.";
-      case 30:
-        return "Cycle cutoff deadline has not passed yet.";
-      case 31:
-        return "This cycle's contribution deadline has passed.";
-      case 40:
-        return "You have outstanding debt. Repay your debt before withdrawing your deposit.";
-      case 41:
-        return "Your deposit has already been refunded/withdrawn.";
-      default:
-        break;
-    }
-  }
-
-  // 2. User cancellation / rejection in Freighter
-  if (
-    errStr.toLowerCase().includes("cancel") ||
-    errStr.toLowerCase().includes("rejected") ||
-    errStr.toLowerCase().includes("declined") ||
-    errStr.toLowerCase().includes("denied")
-  ) {
-    return "Transaction cancelled.";
-  }
-
-  // 3. Insufficient balance / SAC Token errors
-  if (
-    errStr.toLowerCase().includes("balance") ||
-    errStr.toLowerCase().includes("underfunded") ||
-    errStr.toLowerCase().includes("insufficient")
-  ) {
-    return "Insufficient XLM balance in your wallet to cover this payment and transaction fee.";
-  }
-
-  // 4. Deadline / timing keywords
-  if (errStr.toLowerCase().includes("deadline")) {
-    return "This cycle's contribution deadline has passed.";
-  }
-
-  // 5. Transaction submitted but confirmation timed out — preserve tx hash
-  if (
-    errStr.toLowerCase().includes("confirmation timed out") ||
-    errStr.toLowerCase().includes("confirmation is taking longer")
-  ) {
-    // Extract tx hash if present (format: "Hash: TXHASH")
-    const hashMatch = errStr.match(/Hash:\s*([A-Fa-f0-9]{64})/i);
-    const hashSuffix = hashMatch
-      ? ` Tx hash: ${hashMatch[1].slice(0, 12)}… — check stellar.expert for status.`
-      : " Check stellar.expert for the transaction status.";
-    return `Transaction submitted but confirmation is taking longer than expected.${hashSuffix}`;
-  }
-
-  // 6. Network / RPC unreachable errors
-  if (
-    errStr.toLowerCase().includes("failed to fetch") ||
-    errStr.toLowerCase().includes("networkerror") ||
-    errStr.toLowerCase().includes("timeout") ||
-    errStr.toLowerCase().includes("econnrefused")
-  ) {
-    return "Network error. Unable to reach the Stellar Soroban RPC. Please check your internet connection.";
-  }
-
-  // 7. Clean fallback without scary prefixes
-  return errStr
-    .replace(/^Error:\s*/i, "")
-    .replace(/^Contract simulation failed:\s*/i, "")
-    .replace(/^HostError:\s*/i, "")
-    .slice(0, 160);
-}
-
-// ─── Contract function helpers ──────────────────────────────────────────────
-
-async function scStringToBytes(sdk: any, text: string): Promise<any> {
-  const bytes = new TextEncoder().encode(text);
-  return sdk.xdr.ScVal.scvBytes(bytes);
-}
-
-function scAddress(sdk: any, address: string): any {
-  let target = address;
-  if (!target || target.length !== 56) {
-    try {
-      target = sdk.Asset.native().contractId(NETWORK_PASSPHRASE);
-    } catch {
-      target = NATIVE_TOKEN_ADDRESS;
-    }
-  }
-  return new sdk.Address(target).toScVal();
-}
-
-function scU32(sdk: any, n: number): any {
-  return sdk.xdr.ScVal.scvU32(n);
-}
-
-function scI128(sdk: any, n: bigint): any {
-  const i128 = new sdk.XdrLargeInt("i128", n);
-  return i128.toScVal();
-}
-
-function scU64(sdk: any, n: bigint): any {
-  return sdk.nativeToScVal(n, { type: "u64" });
-}
-
-function scBool(sdk: any, b: boolean): any {
-  return sdk.xdr.ScVal.scvBool(b);
-}
-
-function scEnum(sdk: any, variant: string, field?: any): any {
-  // Soroban contracttype enum is represented as a map with a single key
-  return sdk.xdr.ScVal.scvVec([sdk.xdr.ScVal.scvSymbol(variant)]);
-}
-
-// ─── Public API ─────────────────────────────────────────────────────────────
-
-/**
- * Validates the runtime Soroban environment configuration.
- */
-export function validateSorobanEnv(): { valid: boolean; error?: string } {
-  if (!CONTRACT_ID) {
-    return { valid: false, error: "VITE_SOROBAN_CONTRACT_ID is not configured." };
-  }
-  if (CONTRACT_ID.length !== 56 || !CONTRACT_ID.startsWith("C")) {
-    return {
-      valid: false,
-      error: `Invalid Contract ID: ${CONTRACT_ID} (must be a 56-character C... address)`,
-    };
-  }
-  return { valid: true };
-}
-
-/**
- * Query on-chain circle state.
- * Returns null if circle not found or contract not configured.
- */
-export async function getCircleStateOnChain(
+/** Keeps a copy for the record page. The chain is what counts, so nobody waits for this. */
+function log(
+  event_type: CircleEventRecord["event_type"],
   circleId: string | number,
-): Promise<OnChainCircle | null> {
-  if (
-    !CONTRACT_ID ||
-    CONTRACT_ID.length !== 56 ||
-    !CONTRACT_ID.startsWith("C") ||
-    CONTRACT_ID.includes("TESTNET")
-  ) {
-    return null;
-  }
-
-  // Safe parsing for malformed / non-numeric circle IDs
-  if (circleId === null || circleId === undefined || circleId === "") return null;
-  const strId = String(circleId).trim();
-  if (!/^\d+$/.test(strId)) return null;
-
-  try {
-    const sdk = await getSdk();
-    const numId = BigInt(strId);
-
-    // Call get_status(circle_id: u64) as a read-only simulation.
-    // SIM_ACCOUNT is a well-known, funded Stellar Foundation account used ONLY
-    // as the source for read-only simulation transactions. It NEVER signs user
-    // transactions or holds user funds. This is the standard Soroban pattern
-    // for read operations where a funded source account is required by the SDK.
-    // Override with VITE_SOROBAN_SIM_ACCOUNT if needed.
-    const SIM_ACCOUNT =
-      (import.meta.env["VITE_SOROBAN_SIM_ACCOUNT"] as string | undefined) ||
-      "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
-    const contract = new sdk.Contract(CONTRACT_ID);
-    const account = await getAccount(SIM_ACCOUNT).catch(() => ({ sequence: "0" }));
-
-    const dummyTx = new sdk.TransactionBuilder(new sdk.Account(SIM_ACCOUNT, account.sequence), {
-      fee: "100",
-      networkPassphrase: NETWORK_PASSPHRASE,
-    })
-      .addOperation(contract.call("get_status", sdk.nativeToScVal(numId, { type: "u64" })))
-      .setTimeout(300)
-      .build();
-
-    const res = await fetch(SOROBAN_RPC_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "simulateTransaction",
-        params: { transaction: dummyTx.toXDR() },
-      }),
-    });
-
-    const data = await res.json();
-
-    if (data?.result?.error || !data?.result?.results?.[0]?.xdr) {
-      return null;
-    }
-
-    const resultXdr = data.result.results[0].xdr;
-    const scVal = sdk.xdr.ScVal.fromXDR(resultXdr, "base64");
-    return decodeCircleState(sdk, scVal);
-  } catch (err) {
-    console.warn("[Soroban getCircleState error]:", err);
-    captureException(err, { context: "getCircleStateOnChain", circleId });
-    return null;
-  }
+  { address, hash }: { address: string; hash: string },
+  amount: bigint,
+  token: string,
+) {
+  const circle_id = String(circleId);
+  trackEvent(event_type, { circle_id, amount: fromUnits(amount), token, tx_hash: hash });
+  void recordCircleEventToSupabase({
+    circle_id,
+    event_type,
+    wallet_address: address,
+    amount_xlm: fromUnits(amount),
+    tx_hash: hash,
+    details: { token },
+  });
 }
 
-/**
- * Helper to defensively decode unit-variant Rust enums (e.g. CircleStatus, PayoutOrderType)
- * from whatever shape @stellar/stellar-sdk scValToNative produces:
- * - array with symbol: ["Active"] -> "Active"
- * - plain string: "Active" -> "Active"
- * - tag object: { tag: "Active" } -> "Active"
- * - unit object: { Active: null } / { Active: void 0 } -> "Active"
- */
-export function decodeEnumVariant(val: any, fallback: string): string {
-  if (typeof val === "string") return val;
-  if (Array.isArray(val) && typeof val[0] === "string") return val[0];
-  if (val && typeof val === "object") {
-    if (typeof val.tag === "string") return val.tag; // some SDK versions / formats
-    const keys = Object.keys(val);
-    if (keys.length > 0 && typeof keys[0] === "string") return keys[0];
-  }
-  return fallback;
-}
-
-/**
- * Decode a Soroban CircleState ScVal into our OnChainCircle type.
- */
-function decodeCircleState(sdk: any, scVal: any): OnChainCircle | null {
-  try {
-    const native = sdk.scValToNative(scVal);
-    if (!native || typeof native !== "object") return null;
-
-    const statusKey = decodeEnumVariant(native.status, "Filling");
-    const orderTypeKey = decodeEnumVariant(native.payout_order_type, "Manual");
-
-    const memberStates = new Map<string, OnChainMember>();
-    if (native.member_states) {
-      for (const [addr, ms] of Object.entries<any>(native.member_states)) {
-        memberStates.set(addr, {
-          address: addr,
-          paid_deposit: ms.paid_deposit ?? false,
-          deposit_amount: BigInt(ms.deposit_amount ?? 0),
-          total_contributed: BigInt(ms.total_contributed ?? 0),
-          missed_cycles: Number(ms.missed_cycles ?? 0),
-          debt: BigInt(ms.debt ?? 0),
-          payout_position: Number(ms.payout_position ?? 0),
-          has_received_payout: ms.has_received_payout ?? false,
-          deposit_withdrawn: ms.deposit_withdrawn ?? false,
-        });
-      }
-    }
-
-    const cycles: OnChainCycle[] = (native.cycles || []).map((c: any) => ({
-      cycle_number: Number(c.cycle_number),
-      recipient: c.recipient?.toString() || "",
-      amount_paid_out: BigInt(c.amount_paid_out ?? 0),
-      closed: c.closed ?? false,
-      closed_at: Number(c.closed_at ?? 0),
-      debt_charged: c.debt_charged ?? false,
-      contributions: new Map(Object.entries(c.contributions || {})),
-    }));
-
-    // Decode name from bytes
-    let name = "";
-    try {
-      if (native.name instanceof Uint8Array) {
-        name = new TextDecoder().decode(native.name);
-      } else if (typeof native.name === "string") {
-        name = native.name;
-      }
-    } catch {
-      name = "Circle";
-    }
-
-    return {
-      id: BigInt(native.id ?? 0),
-      name,
-      organizer: native.organizer?.toString() || "",
-      contribution_amount: BigInt(native.contribution_amount ?? 0),
-      deposit_amount: BigInt(native.deposit_amount ?? 0),
-      cycle_length_days: Number(native.cycle_length_days ?? 7),
-      member_count: Number(native.member_count ?? 0),
-      status: statusKey as "Filling" | "Active" | "Completed",
-      current_cycle: Number(native.current_cycle ?? 0),
-      cycle_deadline: Number(native.cycle_deadline ?? 0),
-      payout_order_type: orderTypeKey as "Manual" | "RandomPending",
-      payout_order: (native.payout_order || []).map((a: any) => a.toString()),
-      member_states: memberStates,
-      cycles,
-      created_at: Number(native.created_at ?? 0),
-      activated_at: Number(native.activated_at ?? 0),
-      randomness_seed: "",
-      xlm_token: native.xlm_token?.toString() || NATIVE_TOKEN_ADDRESS,
-    };
-  } catch (err) {
-    console.error("[decodeCircleState error]:", err);
-    return null;
-  }
-}
-
-/**
- * Create a circle on-chain.
- * Returns the circle ID (u64) and transaction hash.
- */
-export async function submitCreateCircle(params: {
+export async function submitCreateCircle(terms: {
   name: string;
-  contributionAmount: bigint;
-  cycleLengthDays: number;
+  contribution: bigint;
+  cycleSeconds: number;
   memberCount: number;
   payoutOrderType: "Manual" | "RandomPending";
+  token: TokenCode;
 }): Promise<{ circleId: string; txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [
-    scAddress(sdk, userAddress),
-    await scStringToBytes(sdk, params.name),
-    scI128(sdk, params.contributionAmount),
-    scU32(sdk, params.cycleLengthDays),
-    scU32(sdk, params.memberCount),
-    scEnum(sdk, params.payoutOrderType),
-    scAddress(sdk, NATIVE_TOKEN_ADDRESS),
-  ];
-
-  const txXdr = await buildContractTx("create_circle", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  // Retrieve the actual on-chain circle ID from the transaction result or contract storage
-  const circleId = await getCircleIdFromTxHash(txHash, sdk, userAddress);
-
-  trackEvent("circle_created", {
-    circle_id: circleId,
-    contribution_amount: params.contributionAmount.toString(),
-    member_count: params.memberCount,
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: circleId,
-      event_type: "circle_created",
-      wallet_address: userAddress,
-      amount_xlm: stroopsToXlm(params.contributionAmount),
-      tx_hash: txHash,
-      details: { member_count: params.memberCount, cadence_days: params.cycleLengthDays },
-    });
-  } catch (logErr) {
-    console.warn("[Supabase create_circle log non-fatal error]:", logErr);
-  }
-
-  return { circleId, txHash };
+  const sent = await invoke("create_circle_with_duration", ({ sdk }, me) => [
+    me,
+    sdk.xdr.ScVal.scvBytes(new TextEncoder().encode(terms.name) as Buffer),
+    sdk.nativeToScVal(terms.contribution, { type: "i128" }),
+    sdk.nativeToScVal(BigInt(terms.cycleSeconds), { type: "u64" }),
+    sdk.nativeToScVal(terms.memberCount, { type: "u32" }),
+    sdk.xdr.ScVal.scvVec([sdk.xdr.ScVal.scvSymbol(terms.payoutOrderType)]),
+    new sdk.Address(TOKENS[terms.token]).toScVal(),
+  ]);
+  const circleId = String(sent.value);
+  log("circle_created", circleId, sent, terms.contribution, terms.token);
+  return { circleId, txHash: sent.hash };
 }
 
-/**
- * Extract the returned circle ID (u64) from a confirmed create_circle transaction.
- * Checks transaction meta return value, published events, and on-chain contract state.
- */
-async function getCircleIdFromTxHash(
-  txHash: string,
-  sdk: any,
-  organizerAddress: string,
-): Promise<string> {
-  // 1. Polled extraction from Soroban RPC getTransaction meta/events
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      const res = await fetch(SOROBAN_RPC_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "getTransaction",
-          params: { hash: txHash },
-        }),
-      });
-      const data = await res.json();
-      const resultMetaXdr = data?.result?.resultMetaXdr;
+/** The calls that only need to know who and which circle. */
+const forCircle =
+  (method: string, event: CircleEventRecord["event_type"]) =>
+  async (circleId: string | number, amount: bigint, token: string) => {
+    const sent = await invoke(method, (on, me) => [me, circleArg(on, circleId)]);
+    log(event, circleId, sent, amount, token);
+    return { txHash: sent.hash };
+  };
 
-      if (resultMetaXdr) {
-        const meta = sdk.xdr.TransactionMeta.fromXDR(resultMetaXdr, "base64");
-        const arm = typeof meta.arm === "function" ? meta.arm() : "";
-        const metaVal =
-          arm === "v4"
-            ? meta.v4()
-            : arm === "v3"
-              ? meta.v3()
-              : typeof (meta as any).value === "function"
-                ? (meta as any).value()
-                : null;
+/** Takes a seat and locks the deposit. */
+export const submitJoinCircle = forCircle("join_circle", "circle_joined");
+/** Pays this cycle's share. */
+export const submitContribute = forCircle("contribute", "contribution");
+/** Pays out the pot and moves on. Any wallet may do this once the cutoff has passed. */
+export const submitCloseCycle = forCircle("close_cycle", "cycle_closed");
+/** Takes the deposit back after the last cycle. */
+export const submitWithdrawDeposit = forCircle("withdraw_deposit", "deposit_withdrawn");
 
-        const sorobanMeta =
-          metaVal && typeof metaVal.sorobanMeta === "function" ? metaVal.sorobanMeta() : null;
-
-        // Try direct return value ScVal
-        const returnValScVal = sorobanMeta?.returnValue ? sorobanMeta.returnValue() : null;
-        if (returnValScVal) {
-          const native = sdk.scValToNative(returnValScVal);
-          if (native !== undefined && native !== null && String(native) !== "0") {
-            return String(native);
-          }
-        }
-
-        // Try events published by contract during create_circle
-        const events = sorobanMeta?.events ? sorobanMeta.events() : [];
-        for (const evt of events) {
-          try {
-            const topics = evt.type ? evt.type().topics() : [];
-            if (topics && topics.length >= 2) {
-              const topic0 = sdk.scValToNative(topics[0]);
-              if (topic0 === "created" || String(topic0) === "created") {
-                const circleId = sdk.scValToNative(topics[1]);
-                if (circleId !== undefined && circleId !== null) {
-                  return String(circleId);
-                }
-              }
-            }
-          } catch {
-            // keep looking
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[getCircleIdFromTxHash attempt error]:", err);
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-
-  // 2. Fallback: Query contract get_member_circles(organizer) on-chain
-  try {
-    const circles = await getMemberCirclesOnChain(organizerAddress);
-    if (circles.length > 0) {
-      const maxId = Math.max(...circles);
-      if (maxId > 0) return String(maxId);
-    }
-  } catch (err) {
-    console.warn("[getMemberCirclesOnChain fallback error]:", err);
-  }
-
-  // 3. No silent fallback — returning a guessed ID would generate a wrong invite link.
-  //    Throw a clear error so the UI can surface it to the user.
-  throw new Error(
-    "Circle was created on-chain but its ID could not be read back from the transaction. " +
-      "Check the transaction on stellar.expert and use the returned circle ID manually, or retry.",
-  );
+/** Pays back a missed share. The contract refuses more than is owed. */
+export async function submitRepayDebt(circleId: string | number, amount: bigint, token: string) {
+  const sent = await invoke("repay_debt", (on, me) => [
+    me,
+    circleArg(on, circleId),
+    on.sdk.nativeToScVal(amount, { type: "i128" }),
+  ]);
+  log("debt_repaid", circleId, sent, amount, token);
+  return { txHash: sent.hash };
 }
 
-/**
- * Helper to query member circle IDs directly from contract storage.
- */
-export async function getMemberCirclesOnChain(userAddress: string): Promise<number[]> {
-  if (!CONTRACT_ID) return [];
-  try {
-    const sdk = await getSdk();
-    const contract = new sdk.Contract(CONTRACT_ID);
-    const dummyTx = new sdk.TransactionBuilder(new sdk.Account(userAddress, "0"), {
-      fee: "100",
-      networkPassphrase: NETWORK_PASSPHRASE,
-    })
-      .addOperation(contract.call("get_member_circles", scAddress(sdk, userAddress)))
-      .setTimeout(300)
-      .build();
+// ─── Amounts and errors ─────────────────────────────────────────────────────
 
-    const res = await fetch(SOROBAN_RPC_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "simulateTransaction",
-        params: { transaction: dummyTx.toXDR() },
-      }),
-    });
+/** XLM and USDC both have seven decimals on Stellar. */
+const UNIT = 10_000_000;
+export const fromUnits = (units: bigint) => Number(units) / UNIT;
+export const toUnits = (amount: number) => BigInt(Math.round(amount * UNIT));
+/** "1,200 USDC" */
+export const money = (units: bigint, token: string) =>
+  `${fromUnits(units).toLocaleString("en-US", { maximumFractionDigits: 7 })} ${token}`;
 
-    const data = await res.json();
-    if (!data?.result?.results?.[0]?.xdr) return [];
-    const scVal = sdk.xdr.ScVal.fromXDR(data.result.results[0].xdr, "base64");
-    const native = sdk.scValToNative(scVal);
-    if (Array.isArray(native)) {
-      return native.map((n: any) => Number(n));
-    }
-    return [];
-  } catch {
-    return [];
+/** `RoteraError` in contracts/rosca/src/errors.rs. */
+const CONTRACT_ERRORS: Record<number, string> = {
+  1: "The contribution is too small.",
+  2: "Member count must be between 3 and 12.",
+  3: "Cycle duration must be greater than 0.",
+  4: "Repayment amount must be greater than 0.",
+  5: "Repayment amount exceeds your outstanding debt.",
+  6: "You have no outstanding debt on this circle.",
+  10: "Circle not found on the contract.",
+  11: "This circle is no longer accepting new members.",
+  12: "This circle isn't active yet.",
+  13: "This circle has already completed all cycles.",
+  14: "This circle is full — all seats are taken.",
+  15: "Circle is still running. Deposits can only be withdrawn after completion.",
+  20: "Your wallet is not a member of this circle.",
+  21: "You have already joined this circle.",
+  22: "You've already paid for this cycle.",
+  23: "Your wallet is not a member of this circle.",
+  30: "Cycle cutoff deadline has not passed yet.",
+  31: "This cycle's contribution deadline has passed.",
+  40: "You have outstanding debt. Repay your debt before withdrawing your deposit.",
+  41: "Your deposit has already been withdrawn.",
+};
+
+/** Says in one plain sentence what went wrong. */
+export function describeError(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  // The token has error numbers of its own, so its words come before the contract's numbers.
+  if (/trustline/i.test(text)) return "Your wallet does not hold this token yet. Get some first.";
+  if (
+    /balance is not sufficient|resulting balance|not within the allowed range|insufficient/i.test(
+      text,
+    )
+  )
+    return "Your wallet does not have enough for this payment and the network fee.";
+  const known = CONTRACT_ERRORS[Number(/Error\(Contract, #(\d+)\)/.exec(text)?.[1])];
+  if (known) return known;
+  if (/transaction failed/i.test(text))
+    return "Stellar turned it down, usually because somebody else was a moment faster. No money moved except the network fee. Please try again.";
+  if (/timed out/i.test(text)) {
+    const hash = /Hash: (\w+)/.exec(text)?.[1] ?? "";
+    return `Sent, but Stellar is slow to confirm it. Look up ${hash.slice(0, 12)}… on stellar.expert before you try again.`;
   }
-}
-
-/**
- * Join a circle on-chain (pays deposit from member wallet to contract).
- */
-export async function submitJoinCircle(
-  circleId: string | number,
-  depositAmountXlm?: number,
-): Promise<{ txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [scAddress(sdk, userAddress), sdk.nativeToScVal(BigInt(circleId), { type: "u64" })];
-
-  const txXdr = await buildContractTx("join_circle", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  trackEvent("circle_joined", {
-    circle_id: String(circleId),
-    address: userAddress,
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: String(circleId),
-      event_type: "circle_joined",
-      wallet_address: userAddress,
-      amount_xlm: depositAmountXlm ?? null,
-      tx_hash: txHash,
-    });
-  } catch (logErr) {
-    console.warn("[Supabase join_circle log non-fatal error]:", logErr);
-  }
-
-  return { txHash };
-}
-
-/**
- * Contribute to the current cycle (transfers XLM from member to contract).
- */
-export async function submitContribute(
-  circleId: string | number,
-  cycleNumber: number,
-  amountXlm?: number,
-): Promise<{ txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [scAddress(sdk, userAddress), sdk.nativeToScVal(BigInt(circleId), { type: "u64" })];
-
-  const txXdr = await buildContractTx("contribute", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  // Authoritative contribution amount in XLM
-  let resolvedAmountXlm = amountXlm;
-  if (resolvedAmountXlm === undefined || resolvedAmountXlm === null) {
-    try {
-      const circle = await getCircleStateOnChain(circleId);
-      if (circle?.contribution_amount) {
-        resolvedAmountXlm = stroopsToXlm(circle.contribution_amount);
-      }
-    } catch {
-      // Non-fatal fallback
-    }
-  }
-
-  trackEvent("contribution_confirmed", {
-    circle_id: String(circleId),
-    cycle_number: cycleNumber,
-    address: userAddress,
-    amount_xlm: resolvedAmountXlm,
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: String(circleId),
-      event_type: "contribution",
-      wallet_address: userAddress,
-      amount_xlm: resolvedAmountXlm ?? null,
-      tx_hash: txHash,
-      details: { cycle_number: cycleNumber },
-    });
-  } catch (logErr) {
-    console.warn("[Supabase contribution log non-fatal error]:", logErr);
-  }
-
-  return { txHash };
-}
-
-/**
- * Close the current cycle (permissionless keeper — any wallet can call after deadline).
- * Triggers real payout from contract to recipient.
- */
-export async function submitCloseCycle(
-  circleId: string | number,
-  cycleNumber: number,
-  payoutAmountXlm?: number,
-): Promise<{ txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [
-    scAddress(sdk, userAddress), // caller (any address)
-    sdk.nativeToScVal(BigInt(circleId), { type: "u64" }),
-  ];
-
-  const txXdr = await buildContractTx("close_cycle", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  trackEvent("cycle_closed", {
-    circle_id: String(circleId),
-    cycle_number: cycleNumber,
-    amount_xlm: payoutAmountXlm,
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: String(circleId),
-      event_type: "cycle_closed",
-      wallet_address: userAddress,
-      amount_xlm: payoutAmountXlm ?? null,
-      tx_hash: txHash,
-      details: { cycle_number: cycleNumber },
-    });
-  } catch (logErr) {
-    console.warn("[Supabase close_cycle log non-fatal error]:", logErr);
-  }
-
-  return { txHash };
-}
-
-/**
- * Withdraw deposit after circle completion (no debt required).
- */
-export async function submitWithdrawDeposit(
-  circleId: string | number,
-  depositAmountXlm?: number,
-): Promise<{ txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [scAddress(sdk, userAddress), sdk.nativeToScVal(BigInt(circleId), { type: "u64" })];
-
-  const txXdr = await buildContractTx("withdraw_deposit", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  let resolvedDepositXlm = depositAmountXlm;
-  if (resolvedDepositXlm === undefined || resolvedDepositXlm === null) {
-    try {
-      const circle = await getCircleStateOnChain(circleId);
-      if (circle?.deposit_amount) {
-        resolvedDepositXlm = stroopsToXlm(circle.deposit_amount);
-      }
-    } catch {
-      // Non-fatal fallback
-    }
-  }
-
-  trackEvent("deposit_withdrawn", {
-    circle_id: String(circleId),
-    address: userAddress,
-    amount_xlm: resolvedDepositXlm,
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: String(circleId),
-      event_type: "deposit_withdrawn",
-      wallet_address: userAddress,
-      amount_xlm: resolvedDepositXlm ?? null,
-      tx_hash: txHash,
-    });
-  } catch (logErr) {
-    console.warn("[Supabase withdraw_deposit log non-fatal error]:", logErr);
-  }
-
-  return { txHash };
-}
-
-// ─── Utility: XLM amount formatting ─────────────────────────────────────────
-
-/** Convert stroops (i128 from contract) to XLM display value */
-export function stroopsToXlm(stroops: bigint): number {
-  return Number(stroops) / 10_000_000;
-}
-
-/** Convert XLM display value to stroops for contract calls */
-export function xlmToStroops(xlm: number): bigint {
-  return BigInt(Math.round(xlm * 10_000_000));
-}
-
-/**
- * Repay outstanding missed-payment debt on-chain.
- * Transfers real XLM from the member's wallet to the contract, reducing their
- * on-chain debt. Overpayment is rejected by the contract.
- * Once debt reaches 0 the deposit becomes withdrawable (for completed circles).
- */
-export async function submitRepayDebt(
-  circleId: string | number,
-  amountStroops: bigint,
-): Promise<{ txHash: string }> {
-  const userAddress = await connectFreighter();
-  const sdk = await getSdk();
-
-  const args = [
-    scAddress(sdk, userAddress),
-    sdk.nativeToScVal(BigInt(circleId), { type: "u64" }),
-    scI128(sdk, amountStroops),
-  ];
-
-  const txXdr = await buildContractTx("repay_debt", args, userAddress);
-  const signedXdr = await signStellarTx(txXdr, NETWORK_PASSPHRASE);
-  const txHash = await submitAndConfirmTransaction(signedXdr);
-
-  trackEvent("debt_repaid", {
-    circle_id: String(circleId),
-    address: userAddress,
-    amount_stroops: String(amountStroops),
-    tx_hash: txHash,
-  });
-
-  try {
-    await recordCircleEventToSupabase({
-      circle_id: String(circleId),
-      event_type: "debt_repaid",
-      wallet_address: userAddress,
-      amount_xlm: stroopsToXlm(amountStroops),
-      tx_hash: txHash,
-    });
-  } catch (logErr) {
-    console.warn("[Supabase repay_debt log non-fatal error]:", logErr);
-  }
-
-  return { txHash };
+  if (/failed to fetch|network ?error|econnrefused/i.test(text))
+    return "Can't reach Stellar right now. Check your internet connection.";
+  return text.replace(/^\w*Error:\s*/, "").slice(0, 220);
 }

@@ -4,12 +4,11 @@ import { BEATS, type BeatId } from "@/components/stage/beats";
 import { useSet, useTable } from "@/components/stage/store";
 import { describeTable } from "@/components/world/describe";
 import { DollSvg } from "@/components/world/dolls/DollSvg";
+import { Wordmark } from "@/components/world/Wordmark";
 import { TableSvg } from "@/components/world/TableSvg";
 import { Actions } from "./Actions";
-import { Board } from "./Board";
-import { BOARDS, tableAt } from "./chapters";
-import { useClock, usePainted, useSwing } from "./clock";
-import { PlayFilm } from "./PlayFilm";
+import { tableAt } from "./chapters";
+import { useClock, usePainted } from "./clock";
 import {
   Bunting,
   Cloud,
@@ -37,7 +36,7 @@ type Props = {
 const LAST = BEATS.length - 1;
 const FINALE = BEATS[LAST]!;
 
-/** One stretch of the story: its painted set, and the board that hangs in front of it. */
+/** One stretch of the story: its painted set, and the words in front of it. */
 function Beat({
   id,
   scenery,
@@ -50,7 +49,6 @@ function Beat({
 }) {
   const i = BEATS.findIndex((beat) => beat.id === id);
   const { name, tone, from, to } = BEATS[i]!;
-  const before = BEATS[i - 1]!;
   return (
     <section
       id={id}
@@ -58,9 +56,7 @@ function Beat({
       data-tone={tone}
       aria-labelledby={`${id}-title`}
       className="beat"
-      style={
-        { "--long": to - from, "--before": before.to - before.from, "--i": i } as CSSProperties
-      }
+      style={{ "--long": to - from, "--i": i } as CSSProperties}
     >
       {scenery && (
         <div aria-hidden className="beat-scene painted">
@@ -68,12 +64,12 @@ function Beat({
         </div>
       )}
       <div className="beat-hold">
-        <Board tone={BOARDS[id]} className="beat-board">
-          <h2 id={`${id}-title`} className="board-title">
+        <div data-tone="kajal" className="beat-board">
+          <h2 id={`${id}-title`} className="beat-title">
             {name}
           </h2>
           {children}
-        </Board>
+        </div>
       </div>
     </section>
   );
@@ -83,7 +79,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
   const painted = usePainted();
-  const { beat, second, covered } = useClock(root, painted);
+  const { beat, second } = useClock(root, painted);
   const live = useMemo(
     () => ({ seats, currentSeat, showLabels }),
     [seats, currentSeat, showLabels],
@@ -91,14 +87,12 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
   const table = beat === 0 ? live : tableAt(second);
   useSet("peacock");
   useTable(live, slot);
-  useSwing(root);
 
   return (
     <div
       ref={root}
       className="story"
       data-part={beat === 0 ? "opening" : beat === LAST ? "close" : "beat"}
-      data-covered={covered || undefined}
     >
       <div className="story-rail">
         <div className="story-pin">
@@ -133,7 +127,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
             <Hills back="#084951" front="var(--ground-deep)" className="far -bottom-8 h-[42%]" />
             <Cloud fill="#3f9096" className="far left-[4%] top-[52%] w-[13%] max-lg:hidden" />
             <Cloud fill="#3f9096" className="far right-[5%] top-[50%] w-[11%] max-lg:hidden" />
-            <p className="wordmark">Rotera</p>
+            <Wordmark className="wordmark" />
             <Leaves
               dark="#23894d"
               light="#6fbf5a"
@@ -153,7 +147,6 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
           <div className="curtain-half" />
         </div>
         <div data-tone="kajal" className="apron">
-          <div aria-hidden className="apron-lights" />
           <p className="apron-plate plaque num">{caption}</p>
           <div className="apron-words">
             <h1 id="opening-title" className="apron-title">
@@ -161,13 +154,10 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
             </h1>
             <div>
               <p className="text-on-ground-soft lg:text-lg">
-                You may call it a chit fund, susu, tanda, ajo or stokvel. Rotera keeps track of
-                who's next, who has paid and who is late.
+                You may call it a chit fund, susu, tanda, ajo or stokvel. On Rotera, a contract on
+                Stellar holds the pot and keeps track of who's next, who has paid and who is late.
               </p>
               <Actions className="mt-4 lg:mt-5" />
-              <div className="mt-1.5 lg:mt-2">
-                <PlayFilm />
-              </div>
             </div>
           </div>
         </div>
@@ -206,7 +196,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
         }
       >
         <p>
-          Six people. 200 XLM a week. One order everyone can see. These are the Sunday Six, an
+          Six people. 200 USDC a week. One order everyone can see. These are the Sunday Six, an
           example circle we made up to show you how it goes.
         </p>
         <p>
@@ -229,7 +219,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
       >
         <p>One tap each week, before the cutoff. When your share is in, your lamp is lit.</p>
         <p>
-          Six shares make a pot of 1,200 XLM. Everyone can see who has paid and who hasn't, so
+          Six shares make a pot of 1,200 USDC. Everyone can see who has paid and who hasn't, so
           nobody has to chase anyone in a group chat.
         </p>
       </Beat>
@@ -255,7 +245,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
       >
         <p>
           When the week closes, the whole pot goes to whoever's seat is up. This week that is Priya.
-          She takes home all 1,200 XLM.
+          She takes home all 1,200 USDC.
         </p>
         <p>Then the table turns one notch. Next week it is Tunde's turn.</p>
       </Beat>
@@ -278,11 +268,11 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
         }
       >
         <p>
-          In the second week, one lamp stays dark. The pot still goes out, at 1,000 XLM instead of
+          In the second week, one lamp stays dark. The pot still goes out, at 1,000 USDC instead of
           1,200.
         </p>
         <p>
-          The contract records the 200 XLM he missed as a debt. His 20 XLM deposit stays locked
+          The contract records the 200 USDC he missed as a debt. His 20 USDC deposit stays locked
           until he repays.
         </p>
       </Beat>
@@ -330,8 +320,7 @@ export function Story({ seats, currentSeat, showLabels, caption }: Props) {
           </div>
         )}
         <div id={FINALE.id} className="finale-screen">
-          <div data-tone={BOARDS[FINALE.id]} className="apron">
-            <div aria-hidden className="apron-lights" />
+          <div data-tone="kajal" className="apron">
             <div className="apron-words">
               <h2 id="close-title" className="apron-title">
                 Pull up a seat.

@@ -34,7 +34,7 @@ export function toTexture(canvas: HTMLCanvasElement) {
   return texture;
 }
 
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
+function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   for (const s of shapes) {

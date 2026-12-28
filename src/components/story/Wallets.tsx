@@ -1,6 +1,5 @@
 import { DollSvg } from "@/components/world/dolls/DollSvg";
 import { PotSvg } from "@/components/world/TableSvg";
-import { PrintedBorder } from "@/components/world/PrintedBorder";
 
 function Coin() {
   return (
@@ -27,11 +26,26 @@ function Coin() {
 
 function Operator({ children }: { children: string }) {
   return (
-    <span aria-hidden className="font-display text-5xl leading-none max-md:hidden">
+    <span aria-hidden className="text-5xl font-bold leading-none max-md:hidden">
       {children}
     </span>
   );
 }
+
+const FACTS = [
+  [
+    "Bring the wallet you like",
+    "Varial (it used to be called Freighter), MetaMask, xBull, Albedo, Hana and Rabet all work.",
+  ],
+  [
+    "Save in dollars",
+    "Circles run in USDC or XLM. If you only hold XLM, Rotera swaps it for you in the same place you pay.",
+  ],
+  [
+    "Try it for free",
+    "Rotera runs on Stellar's testnet. A new wallet gets test money by itself, so nothing here costs anything.",
+  ],
+];
 
 /** Contribution times seats makes the pot: the example figures, drawn as the sum they are. */
 export function Wallets({ from }: { from: number }) {
@@ -43,12 +57,11 @@ export function Wallets({ from }: { from: number }) {
       aria-labelledby="wallets-title"
       className="wallets"
     >
-      <PrintedBorder />
       <div className="px-(--gutter) pb-16 pt-14 sm:pb-20 sm:pt-20">
         <div className="grid items-end gap-x-14 gap-y-6 lg:grid-cols-[1.15fr_1fr]">
           <h2
             id="wallets-title"
-            className="font-display text-[clamp(2.5rem,5.6vw,5rem)] leading-[1.02]"
+            className="text-[clamp(2.25rem,4.6vw,4rem)] font-bold leading-[1.05] tracking-tight"
           >
             Never used a wallet? That's fine.
           </h2>
@@ -68,7 +81,7 @@ export function Wallets({ from }: { from: number }) {
               <Coin />
               <div>
                 <dt className="text-muted-foreground">Contribution</dt>
-                <dd className="num text-3xl font-bold">200 XLM</dd>
+                <dd className="num text-3xl font-bold">200 USDC</dd>
               </div>
             </div>
             <Operator>×</Operator>
@@ -92,7 +105,7 @@ export function Wallets({ from }: { from: number }) {
               </svg>
               <div>
                 <dt className="text-muted-foreground">Pot per cycle</dt>
-                <dd className="num text-3xl font-bold">1,200 XLM</dd>
+                <dd className="num text-3xl font-bold">1,200 USDC</dd>
               </div>
             </div>
             <div className="rule flex flex-wrap items-baseline gap-x-2 pt-5 md:col-span-5">
@@ -102,12 +115,15 @@ export function Wallets({ from }: { from: number }) {
           </dl>
         </div>
 
-        <p className="mt-6 max-w-[62ch] text-on-ground-soft">
-          Rotera runs on the Stellar testnet with test XLM. Tested across multiple Stellar Testnet
-          savings circles.
-        </p>
+        <div className="mt-10 grid gap-x-14 gap-y-8 md:grid-cols-3">
+          {FACTS.map(([title, text]) => (
+            <div key={title}>
+              <h3 className="text-xl font-bold leading-tight">{title}</h3>
+              <p className="mt-2 text-on-ground-soft">{text}</p>
+            </div>
+          ))}
+        </div>
       </div>
-      <PrintedBorder className="-scale-y-100" />
     </section>
   );
 }

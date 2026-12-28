@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import { clip } from "./dolls/layout";
 import type { TableProps } from "./types";
 
-export function Mark({ status }: { status: "paid" | "waiting" | "late" }) {
+function Mark({ status }: { status: "paid" | "waiting" | "late" }) {
   return (
     <svg viewBox="0 0 16 16" aria-hidden className="seat-mark" data-status={status}>
       <circle cx="8" cy="8" r="7.5" />

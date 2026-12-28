@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { seatAngle } from "@/components/world/dolls/layout";
 import { setFinish } from "@/components/world/three/build";
-import { truncate } from "@/lib/rotera";
-import { CAPTIONS, CURTAIN_UP, RUNTIME, SAMIR } from "../beats";
-import { film } from "../film";
+import { CONTRACT_ID } from "@/lib/network";
+import { truncateAddr } from "@/lib/rotera";
+import { CURTAIN_UP, SAMIR } from "../beats";
 import { cue, useStage } from "../store";
 import type { Tone } from "../tones";
 import { buildDrum, buildWorks, PLATE_FONT } from "./clockwork";
@@ -29,15 +29,7 @@ import { World } from "./world";
 
 type Hooks = { onReady: () => void; onLost: () => void };
 
-declare global {
-  interface Window {
-    /** Lets a script take the film frame by frame. Only there when the address says ?film. */
-    __ROTERA_FILM__?: { duration: number; seek: (t: number) => Promise<void> };
-  }
-}
-
 const { damp } = THREE.MathUtils;
-const CONTRACT = import.meta.env.VITE_SOROBAN_CONTRACT_ID || "";
 const STORY = [0, 1, 2, 3, 4, 5];
 /** Lets the page breathe between two heavy steps. */
 const pause = () => new Promise<void>((done) => setTimeout(done, 0));
@@ -59,9 +51,7 @@ function sheets(root: THREE.Object3D) {
   return found;
 }
 
-function pickFinish(renderer: THREE.WebGLRenderer, params: URLSearchParams): Finish {
-  const asked = params.get("finish");
-  if (asked === "plain" || asked === "lens" || asked === "film") return asked;
+function pickFinish(renderer: THREE.WebGLRenderer): Finish {
   const gl = renderer.getContext();
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
@@ -110,11 +100,11 @@ type Parts = {
   drum: ReturnType<typeof buildDrum>;
 };
 
-async function buildParts(renderer: THREE.WebGLRenderer, finish: Finish): Promise<Parts> {
+async function buildParts(renderer: THREE.WebGLRenderer): Promise<Parts> {
   // The plate is engraved once. On a very slow line it does without the site's own letters.
   const letters = Promise.race([
     document.fonts.load(PLATE_FONT, "Stellar").catch(() => undefined),
-    new Promise((done) => setTimeout(done, finish === "film" ? 15000 : 2500)),
+    new Promise((done) => setTimeout(done, 2500)),
   ]);
   const environment = buildEnvironment(renderer);
   await pause();
@@ -123,7 +113,7 @@ async function buildParts(renderer: THREE.WebGLRenderer, finish: Finish): Promis
   const table = new Table();
   await pause();
   await letters;
-  const drum = buildDrum(CONTRACT.length > 10 ? truncate(CONTRACT) : CONTRACT);
+  const drum = buildDrum(truncateAddr(CONTRACT_ID));
   await pause();
   return { environment, world, table, drum };
 }
@@ -177,9 +167,8 @@ class Stage {
   private b = new THREE.Vector3();
   private off: (() => void)[] = [];
 
-  /** Set once a script takes over the clock. */
-  manual = false;
-  private calm = false;
+  /** One still picture at a time, for people who asked for less motion. */
+  private still = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -193,18 +182,10 @@ class Stage {
     this.table = table;
     this.drum = drum;
     this.lens = new Lens(renderer, finish);
-    this.lights = new LightRig(
-      finish === "plain" ? 1024 : finish === "film" ? 4096 : 2048,
-      finish === "plain",
-    );
+    this.lights = new LightRig(finish === "plain" ? 1024 : 2048, finish === "plain");
     const { scene } = this;
     scene.environment = environment.texture;
     scene.add(this.lights.root, world.root, drum.root, table.root, this.dust.root);
-  }
-
-  /** One still picture at a time for people who asked for less motion, unless they press play. */
-  private get still() {
-    return this.calm && useStage.getState().film === null;
   }
 
   // --------------------------------------------------------------- Setting up ---
@@ -303,7 +284,7 @@ class Stage {
     void document.fonts?.ready.then(() => this.measure());
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onCalm = () => {
-      this.calm = calm.matches;
+      this.still = calm.matches;
       this.drawn = "";
     };
     onCalm();
@@ -327,11 +308,7 @@ class Stage {
     const { finish } = this.lens;
     this.ratio = Math.min(
       window.devicePixelRatio,
-      finish === "film"
-        ? 4
-        : finish === "lens"
-          ? this.ratioFor(4.2e6, 1.5)
-          : this.ratioFor(1.5e6, 2),
+      finish === "lens" ? this.ratioFor(4.2e6, 1.5) : this.ratioFor(1.5e6, 2),
     );
     this.applyRatio();
     this.box = null;
@@ -355,36 +332,28 @@ class Stage {
   step(dt: number) {
     const page = useStage.getState();
     const { still } = this;
-    const playing = page.film !== null;
     this.clock += still ? 0 : dt;
     this.live.set(page.table, still);
-    this.follow(playing, dt);
-    const home = playing || cue.story !== null;
-    this.home =
-      still || playing || !this.begun ? Number(home) : damp(this.home, Number(home), 5, dt);
+    this.follow(dt);
+    const home = cue.story !== null;
+    this.home = still || !this.begun ? Number(home) : damp(this.home, Number(home), 5, dt);
     if (Math.abs(this.home - Number(home)) < 0.002) this.home = Number(home);
 
     const dealt = home
-      ? this.ring.toStory(turnAt(this.second), dt, still || playing || !this.begun)
+      ? this.ring.toStory(turnAt(this.second), dt, still || !this.begun)
       : this.ring.toPage(page.tone, dt, still || !this.begun);
     if (dealt) {
       this.world.slots = this.ring.slots;
       this.world.paintSlots();
     }
     this.begun = true;
-    this.sway.x = damp(this.sway.x, still || playing ? 0 : this.sway.toX, 3, dt);
-    this.sway.y = damp(this.sway.y, still || playing ? 0 : this.sway.toY, 3, dt);
+    this.sway.x = damp(this.sway.x, still ? 0 : this.sway.toX, 3, dt);
+    this.sway.y = damp(this.sway.y, still ? 0 : this.sway.toY, 3, dt);
     this.restless = Math.max(0, this.restless - dt);
   }
 
-  /** Finds the second of the story to show: from the player, or trailing the scroll. */
-  private follow(playing: boolean, dt: number) {
-    if (playing) {
-      this.second = cue.film;
-      this.veil = 0;
-      this.jumping = false;
-      return;
-    }
+  /** Finds the second of the story to show, trailing the scroll. */
+  private follow(dt: number) {
     const want = cue.story;
     if (want === null) {
       this.veil = damp(this.veil, 0, 8, dt);
@@ -409,26 +378,16 @@ class Stage {
         }
       } else {
         this.veil = Math.max(0, this.veil - dt * 4);
-        this.second += gap * (1 - Math.exp(-dt * 6.5));
+        this.second += gap * (1 - Math.exp(-dt * 10));
       }
     }
     cue.now = this.second;
   }
 
   /** The free part of the page, eased whenever the layout changes. */
-  private frameBox(dt: number, playing: boolean): Box {
+  private frameBox(dt: number): Box {
     const { width, height } = this;
     let to: Box = { x: 0, y: 0, w: width, h: height };
-    if (playing) {
-      // Words come in on the left, or along the bottom of a tall picture.
-      const t = this.second;
-      const said = Math.max(...CAPTIONS.map((c) => during(t, c.from - 0.7, c.to + 0.7, 1.4)));
-      if (width / height > 1.1)
-        to = { x: said * width * 0.34, y: 0, w: width * (1 - said * 0.34), h: height };
-      else to = { x: 0, y: 0, w: width, h: height * (1 - said * 0.3) };
-      this.box = to;
-      return to;
-    }
     const slot = useStage.getState().slot;
     if (slot) {
       const r = slot.getBoundingClientRect();
@@ -451,22 +410,20 @@ class Stage {
   /** Puts everything in its place for this moment. */
   private pose(dt: number): Look {
     const page = useStage.getState();
-    const playing = page.film !== null;
     const t = this.second;
-    const clock = playing ? t : this.clock;
+    const { clock } = this;
     const own = this.live.step(this.still ? 1 : dt);
     if (!page.table) own.sink = 1;
     const told = sceneAt(t);
-    if (this.home > 0 && !playing && this.clock > CURTAIN_UP + 2)
-      told.curtain = Math.max(told.curtain, 0.88);
+    if (this.home > 0 && this.clock > CURTAIN_UP + 2) told.curtain = Math.max(told.curtain, 0.88);
 
     // The opening shows the visitor's own circle; the story brings its own six.
-    const story = this.home * (playing ? 1 : smooth(ramp(t, 7, 8.3)));
+    const story = this.home * smooth(ramp(t, 7, 8.3));
     const scene: Scene = mixTable(mixMood(own, told, this.home), own, told, story);
     const act = story > 0.5 ? "story" : "live";
     if (page.act !== act) useStage.setState({ act });
 
-    const box = this.frameBox(dt, playing);
+    const box = this.frameBox(dt);
     const { rig, width, height } = this;
     const narrow = box.w / box.h < 1.25;
     const letters = narrow ? 0.72 : 1;
@@ -475,7 +432,7 @@ class Stage {
     const eye = rig.camera.position;
     const az = (scene.shot.az * Math.PI) / 180;
 
-    this.table.show(scene, clock, eye, az, playing || this.still ? null : this.sway);
+    this.table.show(scene, clock, eye, az, this.still ? null : this.sway);
     const down = -scene.sink * 6.5;
     this.table.root.position.y += down;
     this.drum.root.position.y = down;
@@ -550,7 +507,7 @@ class Stage {
       root.scale.setScalar(Math.max(0.001, overshoot(scene.stool) * 1.15));
     });
     this.curtain.use(scene.curtain < 0.995, (curtain) => {
-      const bottom = playing ? height : Math.min(height, box.y + box.h + 6);
+      const bottom = Math.min(height, box.y + box.h + 6);
       const { w, h } = rig.veil(curtain.root, 5, width, height, bottom);
       curtain.set(scene.curtain, clock, w * 1.02, h);
     });
@@ -567,14 +524,13 @@ class Stage {
       this.table.actors,
       scene.seats,
       own6 ? (pot.r > 0.5 ? this.nearest(pot.angle) : -1) : live.current,
-      playing || scene.sink > 0.5 ? 0 : clamp(scene.names),
+      scene.sink > 0.5 ? 0 : clamp(scene.names),
     );
 
-    const start = playing ? 1 - smooth(ramp(t, 0, 0.7)) : 0;
     return {
       focus: rig.reach,
       blur: scene.shot.blur * this.home,
-      shut: Math.max(scene.shut, this.veil, start),
+      shut: Math.max(scene.shut, this.veil),
       vignette: 0.34 * this.home,
       seed: (Math.round(clock * 60) % 97) + 1,
     };
@@ -583,7 +539,7 @@ class Stage {
   draw(dt = 0) {
     const look = this.pose(dt);
     const { shadowMap } = this.renderer;
-    shadowMap.autoUpdate = useStage.getState().film !== null || this.still || this.manual;
+    shadowMap.autoUpdate = this.still;
     shadowMap.needsUpdate = this.frames % 2 === 0;
     this.lens.render(this.scene, this.rig.camera, look);
     this.frames++;
@@ -619,11 +575,7 @@ class Stage {
   /** A tap on a doll makes it wobble. */
   private poke(e: PointerEvent) {
     const on = e.target as Element | null;
-    if (
-      this.still ||
-      useStage.getState().film ||
-      on?.closest("a,button,input,select,textarea,label,.panel,[role=dialog]")
-    )
+    if (this.still || on?.closest("a,button,input,select,textarea,label,.panel,[role=dialog]"))
       return;
     let best = 0.0;
     let hit = -1;
@@ -650,7 +602,6 @@ class Stage {
   // --------------------------------------------------------------- Main loop ---
 
   tick(delta: number) {
-    if (this.manual) return;
     const dt = Math.min(delta, 0.05);
     if (this.still) {
       this.step(dt);
@@ -675,14 +626,14 @@ class Stage {
     const passed = Math.min(this.skipped, 0.06);
     this.skipped = 0;
     this.step(passed);
-    if (cue.hidden && useStage.getState().film === null) return;
+    if (cue.hidden) return;
     this.draw(passed);
     if (busy && delta < 0.2) this.keepPace(delta);
   }
 
   /** Slow machines get fewer pixels before they get fewer frames. */
   private keepPace(delta: number) {
-    if (this.lens.finish === "film" || !this.stocked) return;
+    if (!this.stocked) return;
     const late = this.lens.finish === "lens" ? 0.021 : 0.026;
     this.slow = delta > late ? this.slow + 1 : Math.max(0, this.slow - 0.6);
     if (this.slow < 36) return;
@@ -709,15 +660,6 @@ class Stage {
     this.stocked = true;
   }
 
-  /** One exact frame, for a render. */
-  async seek(t: number) {
-    this.manual = true;
-    film.at(clamp(t, 0, RUNTIME));
-    this.step(0);
-    this.draw(0);
-    await new Promise<void>((done) => requestAnimationFrame(() => done()));
-  }
-
   dispose() {
     this.renderer.setAnimationLoop(null);
     this.off.forEach((stop) => stop());
@@ -732,7 +674,6 @@ class Stage {
 
 /** Builds the stage, shows its first frame, then keeps it going until it is disposed. */
 export async function openStage(canvas: HTMLCanvasElement, labels: HTMLElement, hooks: Hooks) {
-  const params = new URLSearchParams(window.location.search);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
@@ -746,9 +687,8 @@ export async function openStage(canvas: HTMLCanvasElement, labels: HTMLElement, 
   renderer.setOpaqueSort((a, b) => a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const finish = pickFinish(renderer, params);
-  if (finish === "film") setFinish({ paint: 2, turning: 1.5 });
-  else if (finish === "plain") {
+  const finish = pickFinish(renderer);
+  if (finish === "plain") {
     const touch = window.matchMedia("(pointer: coarse)").matches;
     setFinish({ paint: touch ? 0.5 : 1, turning: 0.55, coat: false });
     lightPlainly();
@@ -756,7 +696,7 @@ export async function openStage(canvas: HTMLCanvasElement, labels: HTMLElement, 
   canvas.addEventListener("webglcontextlost", hooks.onLost);
   await pause();
 
-  const parts = await buildParts(renderer, finish);
+  const parts = await buildParts(renderer);
   const stage = new Stage(canvas, labels, renderer, finish, parts);
   await stage.open();
   const timer = new THREE.Timer();
@@ -766,20 +706,10 @@ export async function openStage(canvas: HTMLCanvasElement, labels: HTMLElement, 
     stage.tick(timer.getDelta());
   });
   hooks.onReady();
-  const stocked = stage.stock();
-  if (params.has("film")) {
-    window.__ROTERA_FILM__ = {
-      duration: RUNTIME,
-      seek: async (t) => {
-        await stocked;
-        await stage.seek(t);
-      },
-    };
-  }
+  void stage.stock();
   return {
     dispose() {
       canvas.removeEventListener("webglcontextlost", hooks.onLost);
-      delete window.__ROTERA_FILM__;
       timer.dispose();
       stage.dispose();
     },

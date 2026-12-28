@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /** "plain" draws straight to the screen; the other two put a real lens in front of the stage. */
-export type Finish = "plain" | "lens" | "film";
+export type Finish = "plain" | "lens";
 
 const VERTEX = /* glsl */ `
   varying vec2 uv2;
@@ -160,7 +160,7 @@ export class Lens {
       });
     const v2 = () => new THREE.Vector2();
     this.passes = {
-      blur: pass(BLUR(finish === "film" ? 150 : 56), {
+      blur: pass(BLUR(56), {
         picture: null,
         depth: null,
         near: v2(),
@@ -198,7 +198,7 @@ export class Lens {
     const type = THREE.HalfFloatType;
     this.shot = new THREE.WebGLRenderTarget(width, height, {
       type,
-      samples: this.finish === "film" ? 8 : 4,
+      samples: 4,
       depthTexture: new THREE.DepthTexture(width, height, THREE.UnsignedIntType),
     });
     this.soft = new THREE.WebGLRenderTarget(width, height, { type, depthBuffer: false });

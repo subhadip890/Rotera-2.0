@@ -1,48 +1,25 @@
-import * as Sentry from "@sentry/react";
+/** Error reports. Without a DSN nothing is downloaded and errors only go to the console. */
+import { WalletCancelled } from "@/lib/wallet";
 
-const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN || "";
+const DSN = import.meta.env.VITE_SENTRY_DSN;
+
+let sentry: Promise<typeof import("@sentry/react")> | undefined;
 
 export function initSentry() {
-  if (SENTRY_DSN) {
-    Sentry.init({
-      dsn: SENTRY_DSN,
-      integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
-      tracesSampleRate: 1.0,
-      replaysSessionSampleRate: 0.1,
-      replaysOnErrorSampleRate: 1.0,
+  if (!DSN || sentry) return;
+  sentry = import("@sentry/react").then((client) => {
+    client.init({
+      dsn: DSN,
+      integrations: [client.browserTracingIntegration()],
+      tracesSampleRate: 0.2,
     });
-  }
+    return client;
+  });
 }
 
-export function captureException(error: unknown, context?: Record<string, unknown>) {
-  const errStr =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : JSON.stringify(error || "");
-
-  // Filter out benign user cancellations and uninstalled extension alerts
-  if (
-    errStr.toLowerCase().includes("transaction cancelled") ||
-    errStr.toLowerCase().includes("user rejected") ||
-    errStr.toLowerCase().includes("not_installed") ||
-    errStr.toLowerCase().includes("cancelled by the user")
-  ) {
-    if (import.meta.env.DEV) {
-      console.log("[Sentry Filtered - Benign User Action]:", errStr);
-    }
-    return;
-  }
-
-  if (SENTRY_DSN) {
-    Sentry.withScope((scope) => {
-      if (context) {
-        scope.setExtras(context);
-      }
-      Sentry.captureException(error);
-    });
-  } else {
-    console.error("[Sentry Error Captured]:", error, context);
-  }
+export function captureException(error: unknown, context: Record<string, unknown> = {}) {
+  // Somebody changing their mind is not an error.
+  if (error instanceof WalletCancelled) return;
+  if (sentry) void sentry.then((client) => client.captureException(error, { extra: context }));
+  else console.error(error, context);
 }

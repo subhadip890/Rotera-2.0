@@ -1,15 +1,9 @@
 @import "tailwindcss" source(none);
 @source "../src";
-@import "tw-animate-css";
-/* The plain letters come last: the space is in both files, and the last one wins. */
-@import "@fontsource/shrikhand/latin-ext-400.css";
-@import "@fontsource/shrikhand/latin-400.css";
 @import "@fontsource-variable/anek-latin/wght.css";
+@import "lenis/dist/lenis.css";
 @import "./components/world/scene.css";
 @import "./components/story/story.css";
-@import "./components/stage/film/film.css";
-
-@custom-variant dark (&:is(.dark *));
 
 /*
  * Rotera design tokens. See DESIGN.md for what each colour is for.
@@ -17,15 +11,6 @@
  */
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
-
-  --font-display: "Shrikhand", "Rockwell", Georgia, serif;
   --font-sans: "Anek Latin Variable", ui-sans-serif, system-ui, sans-serif;
 
   --color-kajal: var(--kajal);
@@ -44,31 +29,12 @@
   --color-on-ground: var(--on-ground);
   --color-on-ground-soft: var(--on-ground-soft);
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-ring-offset-background: var(--background);
 }
 
 :root {
-  --radius: 0.75rem;
-
   --kajal: #1c1226;
   --whitewash: #fffefb;
   --peacock: #0b5a63;
@@ -80,25 +46,11 @@
   --clay: #d9592b;
   --sky: #bfe3e0;
 
-  --background: var(--whitewash);
-  --foreground: var(--kajal);
-  --card: var(--whitewash);
-  --card-foreground: var(--kajal);
-  --popover: var(--whitewash);
-  --popover-foreground: var(--kajal);
-  --primary: var(--kajal);
-  --primary-foreground: var(--whitewash);
-  --secondary: #e3f1ef;
-  --secondary-foreground: var(--kajal);
-  --muted: #e9f1f0;
-  --muted-foreground: #574c66;
-  --accent: var(--sky);
-  --accent-foreground: var(--kajal);
-  --destructive: var(--vermilion);
-  --destructive-foreground: var(--whitewash);
-  --border: #d5cfdc;
-  --input: #8b8197;
-  --ring: var(--rani);
+  --secondary: #f3f1f6;
+  --muted-foreground: #5d526b;
+  --border: #dfdae6;
+  --input: #938a9f;
+  --lift: 0 1rem 2.5rem -0.75rem rgb(18 6 24 / 0.45);
 }
 
 :root,
@@ -150,7 +102,7 @@
   --focus: var(--marigold);
 }
 
-/* The front of the stage and the film: never a set, so not one of the six. */
+/* The front of the stage: never a set, so not one of the six. */
 [data-tone="kajal"] {
   --ground: #1c1226;
   --ground-deep: #120a1a;
@@ -161,7 +113,7 @@
 
 @layer base {
   * {
-    border-color: var(--color-border);
+    border-color: var(--border);
   }
 
   html {
@@ -170,7 +122,7 @@
 
   body {
     background-color: var(--peacock);
-    color: var(--color-foreground);
+    color: var(--kajal);
     font-family: var(--font-sans);
     font-size: 1.0625rem;
     line-height: 1.55;
@@ -181,17 +133,12 @@
   h1,
   h2,
   h3 {
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 
   p {
     text-wrap: pretty;
-  }
-
-  h1 {
-    font-family: var(--font-display);
-    font-weight: 400;
-    line-height: 1.05;
   }
 
   ::selection {
@@ -213,10 +160,10 @@
     justify-content: center;
     gap: 0.5rem;
     min-height: 3rem;
-    padding: 0.65rem 1.5rem;
-    border: 2px solid var(--kajal);
-    border-radius: 999px;
-    font-weight: 700;
+    padding: 0.6rem 1.35rem;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    font-weight: 650;
     line-height: 1.2;
     text-align: center;
     text-wrap: balance;
@@ -225,7 +172,7 @@
     transition:
       transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
       background-color 160ms ease,
-      color 160ms ease;
+      border-color 160ms ease;
   }
 
   .btn:active:not(:disabled) {
@@ -254,13 +201,19 @@
   }
 
   .btn-line {
+    border-color: var(--input);
     background-color: var(--whitewash);
     color: var(--kajal);
   }
 
+  /* On dark ground, next to a filled one. */
+  .btn-ghost {
+    border-color: rgb(255 255 255 / 0.35);
+    color: var(--whitewash);
+  }
+
   .btn-danger {
     background-color: var(--vermilion);
-    border-color: var(--vermilion);
     color: var(--whitewash);
   }
 
@@ -274,7 +227,12 @@
     }
 
     .btn-line:hover:not(:disabled) {
-      background-color: var(--sky);
+      border-color: var(--kajal);
+      background-color: var(--secondary);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background-color: rgb(255 255 255 / 0.12);
     }
 
     .btn-danger:hover:not(:disabled) {
@@ -282,28 +240,222 @@
     }
   }
 
-  /* On a marigold ground the main action flips to lamp black so it still leads. */
-  [data-tone="marigold"] .btn-pot.on-ground {
-    background-color: var(--kajal);
-    color: var(--whitewash);
-  }
-
   .panel {
     --focus: var(--rani);
-    border: 2px solid var(--kajal);
+    border-radius: 1rem;
+    background-color: var(--whitewash);
+    color: var(--kajal);
+    box-shadow: var(--lift);
+  }
+
+  /* Figures side by side on a wide screen, one under the other on a phone. */
+  .stats {
+    display: grid;
+    background-color: var(--secondary);
+  }
+
+  .stats > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 1.25rem;
+  }
+
+  .stats > div + div {
+    border-top: 1px solid var(--border);
+  }
+
+  .stats dt {
+    color: var(--muted-foreground);
+    font-size: 0.9375rem;
+  }
+
+  .stats dd {
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: right;
+  }
+
+  @media (min-width: 640px) {
+    .stats > div {
+      display: block;
+      padding: 0.9rem 1.5rem 1rem;
+    }
+
+    .stats > div + div {
+      border-top: 0;
+      border-left: 1px solid var(--border);
+    }
+
+    .stats dd {
+      text-align: left;
+    }
+  }
+
+  .seat-number {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.6rem;
+    background-color: var(--secondary);
+    font-size: 0.9375rem;
+    font-weight: 700;
+  }
+
+  .seat-number[data-turn] {
+    background-color: var(--marigold);
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    border: 1px solid var(--input);
+    border-radius: 0.75rem;
+    padding: 0.7rem 0.875rem;
+    cursor: pointer;
+    transition: border-color 160ms ease;
+  }
+
+  .choice:hover {
+    border-color: var(--kajal);
+  }
+
+  .choice:has(:checked) {
+    border-color: var(--kajal);
+    background-color: var(--secondary);
+    box-shadow: inset 0 0 0 1px var(--kajal);
+  }
+
+  .notice {
+    display: flex;
+    gap: 0.625rem;
+    border-radius: 0.75rem;
+    background-color: #fdeae4;
+    padding: 0.8rem 0.95rem;
+    color: #96230b;
+    font-weight: 550;
+  }
+
+  .dialog {
+    width: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow-y: auto;
     border-radius: 1.25rem;
     background-color: var(--whitewash);
     color: var(--kajal);
+    --focus: var(--rani);
+    box-shadow: var(--lift);
+    animation: arrive 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .dialog::backdrop {
+    background-color: rgb(18 6 24 / 0.7);
+    animation: fade 200ms ease;
+  }
+
+  /* The record: one stop per turn, and plain tables. */
+  .turns {
+    display: grid;
+    grid-auto-columns: minmax(8.5rem, 1fr);
+    grid-auto-flow: column;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    outline-offset: -4px;
+  }
+
+  .turns > li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1.1rem 0.75rem 1rem;
+    text-align: center;
+  }
+
+  .turns > li + li {
+    border-left: 1px solid var(--border);
+  }
+
+  .turns > [data-state="now"] {
+    background-color: #fff3d9;
+    scroll-initial-target: nearest;
+  }
+
+  .turn-mark {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 2px dashed var(--input);
+    border-radius: 999px;
+  }
+
+  [data-state="closed"] .turn-mark {
+    border: 0;
+    background-color: var(--leaf);
+    color: var(--whitewash);
+  }
+
+  [data-state="now"] .turn-mark {
+    border: 0;
+    background-color: var(--marigold);
+  }
+
+  .record {
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .record thead {
+    border-block: 1px solid var(--border);
+    background-color: var(--secondary);
+    color: var(--muted-foreground);
+    font-size: 0.9375rem;
+  }
+
+  .record th {
+    font-weight: 600;
+  }
+
+  .record :is(th, td) {
+    padding: 0.7rem 0.75rem;
+  }
+
+  .record :is(th, td):first-child {
+    padding-left: 1.25rem;
+  }
+
+  .record :is(th, td):last-child {
+    padding-right: 1.25rem;
+  }
+
+  .record tbody tr + tr {
+    border-top: 1px solid var(--border);
+  }
+
+  .chain-note {
+    width: fit-content;
+    border-radius: 0.75rem;
+    background-color: var(--kajal);
+    padding: 0.6rem 1rem;
+    color: #ddd5e6;
   }
 
   .rule {
-    border-top: 1.5px solid var(--border);
+    border-top: 1px solid var(--border);
   }
 
   .input {
     width: 100%;
     min-height: 3rem;
-    border: 2px solid var(--input);
+    border: 1px solid var(--input);
     border-radius: 0.75rem;
     background-color: #ffffff;
     padding: 0.5rem 0.875rem;
@@ -320,8 +472,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    border-radius: 999px;
-    padding: 0.15rem 0.7rem;
+    border-radius: 0.5rem;
+    padding: 0.15rem 0.6rem;
     font-size: 0.875rem;
     font-weight: 650;
     white-space: nowrap;
@@ -342,6 +494,10 @@
     color: #96230b;
   }
 
+  .tag-you {
+    background-color: var(--sky);
+  }
+
   .tag-turn {
     background-color: var(--marigold);
     color: var(--kajal);
@@ -351,7 +507,7 @@
     color: inherit;
     font-weight: 650;
     text-decoration: underline;
-    text-decoration-thickness: 2px;
+    text-decoration-thickness: 1px;
     text-underline-offset: 0.25em;
     transition: text-decoration-color 160ms ease;
   }
@@ -372,6 +528,19 @@
 @keyframes skeleton {
   50% {
     background-color: color-mix(in oklab, var(--ground-deep) 55%, var(--ground));
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 
@@ -460,7 +629,6 @@
   fill: var(--vermilion);
 }
 
-/* Header: the pelmet of the toy theatre. Reads the same over every ground. */
 .site-header {
   --focus: var(--marigold);
   position: sticky;
@@ -470,22 +638,12 @@
   color: var(--whitewash);
 }
 
-.site-valance {
-  position: absolute;
-  inset-inline: 0;
-  top: 100%;
-  width: 100%;
-  height: 1rem;
-  pointer-events: none;
-}
-
 .nav-link {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  border-radius: 999px;
   padding: 0 0.9rem;
-  font-weight: 600;
+  font-weight: 550;
   white-space: nowrap;
   transition: color 160ms ease;
 }
@@ -505,8 +663,8 @@
   inset-inline: 0;
   top: 100%;
   background-color: var(--kajal);
-  border-bottom: 4px solid var(--marigold);
-  padding: 1.25rem 1.25rem 1.5rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  padding: 0.5rem 1.25rem 1rem;
   transition:
     opacity 180ms ease,
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -519,34 +677,6 @@
   }
 }
 
-.feedback-open {
-  transition:
-    opacity 200ms ease,
-    visibility 200ms,
-    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 160ms ease;
-}
-
-/* At the end of the page the button stands in the footer: its corner is kept free of words. */
 .footer-row {
-  --corner: max(var(--gutter), 11rem);
   padding-inline: var(--gutter);
-}
-
-@media (min-width: 640px) {
-  .footer-row {
-    padding-right: var(--corner);
-  }
-}
-
-/* Keeps clear of the page's words: with those on the right, it moves over to the stage. */
-@media (min-width: 1024px) and (min-height: 600px) {
-  body:has(.scene[data-table="left"]) :is(.feedback-open, .feedback-panel) {
-    right: auto;
-    left: 1rem;
-  }
-
-  body:has(.scene[data-table="left"]) .footer-row {
-    padding-inline: var(--corner) var(--gutter);
-  }
 }

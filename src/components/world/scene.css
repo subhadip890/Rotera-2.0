@@ -9,7 +9,7 @@
   /* Height of the header. */
   --bar: 4rem;
   --screen: calc(100svh - var(--bar));
-  /* Left and right edge of everything: header, boards, sheets and footer. */
+  /* Left and right edge of everything: header, cards, sheets and footer. */
   --gutter: max(1rem, 3.5vw, calc((100vw - 96rem) / 2));
 }
 
@@ -49,41 +49,21 @@
 }
 
 .plaque {
-  position: relative;
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   background-color: var(--kajal);
-  padding: 0.35rem 1.5rem;
+  padding: 0.4rem 1rem;
   color: var(--whitewash);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.35;
   text-align: center;
   text-wrap: balance;
 }
 
-/* Two rivets. Drawn as gradients they made the browser stop for 150ms the first time one came by. */
-.plaque::before,
-.plaque::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  left: 0.55rem;
-  width: 0.3rem;
-  height: 0.3rem;
-  margin-block: auto;
-  border-radius: 999px;
-  background-color: var(--marigold);
-}
-
-.plaque::after {
-  right: 0.55rem;
-  left: auto;
-}
-
 /* ------------------------------------------------------------- Inner pages ---
  *
- * Nothing on these pages lies straight on the set. The title hangs on a signboard, everything
- * else is on a panel, and the rest of the window belongs to the stage. A phone has no room for
- * that: there the table keeps the top and one solid sheet slides up over it.
+ * Nothing on these pages lies straight on the set. The title has a dark card, everything else
+ * is on a panel, and the rest of the window belongs to the stage. A phone has no room for that:
+ * there the table keeps the top and one dark sheet slides up over it.
  */
 
 .scene {
@@ -91,7 +71,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: var(--screen);
 }
 
@@ -120,12 +100,6 @@
   max-width: calc(100% - 2rem);
   margin-bottom: 0.6rem;
   font-size: 0.9375rem;
-}
-
-.scene-stage .scene-sign {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 400;
 }
 
 .roundtable {
@@ -168,38 +142,31 @@
 }
 
 .scene-head {
-  --frame: 1.15rem;
-  --reach: 100svh;
+  display: grid;
+  gap: 0.9rem 2rem;
+  border-radius: 1rem;
+  background-color: var(--ground);
+  padding: 1.1rem 1.25rem 1.25rem;
 }
 
-.scene:not([data-table]) .scene-head {
-  width: fit-content;
-  max-width: 100%;
+/* One card and nothing else: it stands in the middle, in front of the empty stage. */
+.scene[data-short]:not([data-table]) .scene-words {
+  max-width: 38rem;
 }
 
-.scene-head .board-face {
-  padding: 0.75rem 1rem 1rem;
-}
-
-/* One board and nothing else: it hangs in the middle, in front of the empty stage. */
 .scene[data-short]:not([data-table]) .scene-head {
-  margin-inline: auto;
   text-align: center;
-}
-
-.scene-picture {
-  max-width: 24rem;
-  margin: 0.5rem auto 1.1rem;
 }
 
 .scene-title {
   overflow-wrap: break-word;
-  font-size: clamp(2rem, 8vw, 3.25rem);
+  font-size: clamp(1.875rem, 7.5vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.08;
 }
 
 .scene-title[data-long] {
-  font-size: clamp(1.625rem, 6vw, 2.25rem);
-  line-height: 1.12;
+  font-size: clamp(1.5rem, 5.5vw, 1.875rem);
 }
 
 .scene-lead {
@@ -210,43 +177,23 @@
 }
 
 .scene-body {
-  margin-top: 1.75rem;
-}
-
-.scene-edge {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  height: 1.25rem;
+  margin-top: 1.25rem;
 }
 
 .scene[data-table] .scene-sheet {
   margin-top: var(--strip);
-  padding-block: 2.4rem 4rem;
+  padding-block: 1.5rem 4rem;
+  border-radius: 1.5rem 1.5rem 0 0;
   background-color: var(--ground);
 }
 
-.scene[data-table] .scene-head > span {
-  display: none;
-}
-
-.scene[data-table] .scene-head .board-face {
-  border: 0;
+.scene[data-table] .scene-head {
   background: none;
   padding: 0;
 }
 
-.scene[data-table] .scene-head .board-face::before {
-  display: none;
-}
-
-.scene[data-table] .scene-body {
-  margin-top: 1.4rem;
-}
-
-.scene-end {
-  z-index: 1;
-  grid-row: 2;
+.scene-head .scene-body {
+  margin-top: 0.35rem;
 }
 
 @media (min-width: 1024px) and (min-height: 600px) {
@@ -269,18 +216,15 @@
 
   .scene-stage .plaque {
     margin-bottom: 0.75rem;
-    padding: 0.5rem 1.75rem;
-    font-size: 1.125rem;
-  }
-
-  .scene-stage .scene-sign {
-    font-size: 1.75rem;
+    padding: 0.5rem 1.25rem;
+    font-size: 1.0625rem;
   }
 
   .scene-sheet,
   .scene[data-table] .scene-sheet {
     margin-top: 0;
-    padding-block: 3.25rem 5rem;
+    padding-block: 2.5rem 5rem;
+    border-radius: 0;
     background: none;
   }
 
@@ -296,47 +240,29 @@
 
   .scene-head,
   .scene[data-table] .scene-head {
-    --frame: 1.4rem;
+    background-color: var(--ground);
+    padding: 1.4rem 1.75rem 1.5rem;
+    box-shadow: var(--lift);
   }
 
-  .scene[data-table] .scene-head > span {
-    display: block;
-  }
-
-  .scene-head .board-face,
-  .scene[data-table] .scene-head .board-face {
-    border: var(--frame) solid transparent;
-    border-image: url("../story/art/board.svg") 51 / var(--frame) round;
-    background: var(--ground) padding-box;
-    padding: 0.9rem 1.4rem 1.25rem;
-  }
-
-  .scene[data-table] .scene-head .board-face::before {
-    display: block;
+  .scene:not([data-table], [data-short]) .scene-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
   }
 
   .scene-title {
-    font-size: clamp(2.25rem, 3.4vw, 3.25rem);
+    font-size: clamp(2rem, 2.7vw, 2.75rem);
   }
 
   .scene-title[data-long] {
-    font-size: clamp(1.75rem, 2.3vw, 2.25rem);
+    font-size: clamp(1.625rem, 2vw, 2rem);
   }
 
   .scene-lead {
     font-size: 1.125rem;
   }
 
-  .scene-body,
-  .scene[data-table] .scene-body {
-    margin-top: 2rem;
-  }
-
-  .scene-edge {
-    display: none;
-  }
-
-  /* Little to say: the board hangs level with the table. */
+  /* Little to say: the card stands level with the table. */
   .scene[data-short] .scene-sheet {
     display: flex;
     align-items: center;
@@ -345,27 +271,11 @@
   }
 
   .scene[data-short] .scene-title {
-    font-size: clamp(2.5rem, 4vw, 4rem);
+    font-size: clamp(2.25rem, 3.2vw, 3.25rem);
   }
 
-  .scene[data-short] .board-face {
-    padding: 1.35rem 1.75rem 1.9rem;
-  }
-
-  .scene[data-short] .scene-body {
-    margin-top: 1.5rem;
-  }
-
-  /* The feedback button stands in the corner on this side. */
-  .scene[data-table="left"] .scene-stage .plaque {
-    max-width: calc(100% - 19rem);
-  }
-
-  /* Panels are planks too. */
-  .scene :is(.panel, .plank) {
-    box-shadow:
-      0 0.4rem 0 var(--kajal),
-      0 1.4rem 1.6rem -0.4rem rgb(18 6 24 / 0.45);
+  .scene[data-short] .scene-head {
+    padding: 1.75rem 2rem 2rem;
   }
 }
 
@@ -396,10 +306,6 @@ html:active-view-transition-type(turn-next, turn-back, turn-none) .page {
   view-transition-name: site-footer;
 }
 
-.feedback-open {
-  view-transition-name: feedback;
-}
-
 ::view-transition {
   pointer-events: none;
 }
@@ -409,30 +315,23 @@ html:active-view-transition-type(turn-next, turn-back, turn-none) .page {
   z-index: 3;
 }
 
-::view-transition-group(feedback) {
-  z-index: 2;
-}
-
 ::view-transition-group(site-footer) {
   z-index: 1;
 }
 
-::view-transition-group(site-footer),
-::view-transition-group(feedback) {
+::view-transition-group(site-footer) {
   animation-duration: 520ms;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* These look the same on every page: show one, do not blend two. */
 ::view-transition-old(site-header),
-::view-transition-old(site-footer),
-::view-transition-old(feedback) {
+::view-transition-old(site-footer) {
   display: none;
 }
 
 ::view-transition-new(site-header),
-::view-transition-new(site-footer),
-::view-transition-new(feedback) {
+::view-transition-new(site-footer) {
   animation: none;
 }
 

@@ -1,27 +1,26 @@
-import { useState, useEffect } from "react";
+import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Coins, TriangleAlert } from "lucide-react";
+import { Check, Coins } from "lucide-react";
+import { CirclePicker } from "@/components/circle/CirclePicker";
+import { ExplorerLink } from "@/components/circle/ExplorerLink";
+import { ConnectButton } from "@/components/wallet/ConnectButton";
 import { PageScene } from "@/components/world/PageScene";
-import { PrintedBorder } from "@/components/world/PrintedBorder";
-import { formatAmount, formatCycleDuration, truncateAddr } from "@/lib/rotera";
-import {
-  useCircleState,
-  useUserCircles,
-  useSupabaseCircleEvents,
-  stroopsToXlm,
-} from "@/hooks/useSorobanQueries";
+import { useCircleEvents, useCircleState, useUserCircles } from "@/hooks/useSorobanQueries";
+import { CONTRACT_ID } from "@/lib/network";
+import { cadenceLabel, truncateAddr } from "@/lib/rotera";
+import { money, type OnChainCircle } from "@/lib/soroban";
 import { useRotera } from "@/store/useRotera";
 
 export const Route = createFileRoute("/history")({
   head: () => ({
     meta: [
-      { title: "Circle history — Rotera" },
+      { title: "Circle record — Rotera" },
       {
         name: "description",
         content:
           "The rotation unrolled: who received each pot, when it went out, and how reliably every member has paid their share.",
       },
-      { property: "og:title", content: "Circle history — Rotera" },
+      { property: "og:title", content: "Circle record — Rotera" },
       {
         property: "og:description",
         content: "Every payout and every member's contribution record, in order.",
@@ -31,427 +30,209 @@ export const Route = createFileRoute("/history")({
   component: History,
 });
 
+const EVENTS = {
+  circle_created: "Circle started",
+  circle_joined: "Seat taken",
+  contribution: "Share paid",
+  cycle_closed: "Pot paid out",
+  debt_repaid: "Debt paid back",
+  deposit_withdrawn: "Deposit taken back",
+};
+
 function History() {
-  const { activeCircleId: storedCircleId, address, setActiveCircleId } = useRotera();
-  const { data: userCircles } = useUserCircles(address);
-
-  // Auto-resolve effective circle ID: stored active ID -> latest user circle -> null
-  const defaultCircleId =
-    storedCircleId ||
-    (userCircles && userCircles.length > 0 ? String(userCircles[userCircles.length - 1]) : "");
-
-  const [selectedCircleId, setSelectedCircleId] = useState<string>(defaultCircleId);
-
-  // Keep selectedCircleId in sync when userCircles loads or activeCircleId changes
-  useEffect(() => {
-    if (storedCircleId) {
-      setSelectedCircleId(storedCircleId);
-    } else if (userCircles && userCircles.length > 0) {
-      setSelectedCircleId(String(userCircles[userCircles.length - 1]));
-    }
-  }, [storedCircleId, userCircles]);
-
-  const effectiveCircleId = selectedCircleId || defaultCircleId || "";
-  const isNumericId = /^\d+$/.test(effectiveCircleId.trim());
-
-  // Load state from Stellar Testnet contract (only when effectiveCircleId is numeric)
-  const {
-    data: circle,
-    isLoading,
-    isError,
-  } = useCircleState(isNumericId ? effectiveCircleId.trim() : null);
-
-  // Load event audit log from Supabase
-  const { data: supabaseEvents } = useSupabaseCircleEvents(
-    isNumericId ? effectiveCircleId.trim() : null,
-  );
-
-  // Auto-update activeCircleId in store when valid circle is loaded
-  useEffect(() => {
-    if (circle && effectiveCircleId) {
-      setActiveCircleId(effectiveCircleId);
-    }
-  }, [circle, effectiveCircleId, setActiveCircleId]);
+  const { wallet, address, activeCircleId, setActiveCircleId } = useRotera();
+  const { data: mine } = useUserCircles(address);
+  const circleId = activeCircleId ?? mine?.at(-1)?.toString() ?? null;
+  const { data: circle, isLoading, isError } = useCircleState(circleId);
+  const { data: events = [] } = useCircleEvents(circleId);
 
   if (isLoading) {
     return (
-      <PageScene tone="indigo" title="Loading history from Stellar Testnet…">
-        <div aria-hidden className="min-h-[50svh] space-y-6">
-          <div className="h-40 skeleton rounded-[1.25rem]" />
-          <div className="h-64 skeleton rounded-[1.25rem]" />
+      <PageScene tone="indigo" title="Reading the record…">
+        <div aria-hidden className="min-h-[50svh] space-y-5">
+          <div className="skeleton h-40 rounded-2xl" />
+          <div className="skeleton h-64 rounded-2xl" />
         </div>
       </PageScene>
     );
   }
 
-  if (!circle && !isLoading) {
+  if (!circle || !circleId) {
     return (
       <PageScene
         tone="indigo"
-        title="Nothing to show yet"
-        lead="Once a circle has closed its first cycle, every payout shows up here in order."
-        action={
-          <div className="flex flex-wrap gap-3">
-            <Link to="/create" className="btn btn-pot on-ground">
-              Start a circle
-            </Link>
-            <Link to="/join" className="btn btn-line">
-              Open an invite link
-            </Link>
-          </div>
+        short
+        title={isError ? "Can't reach Stellar" : "No record yet"}
+        lead={
+          isError
+            ? "We couldn't read this circle. Check your connection and try again."
+            : "Once you're in a circle, every payout shows up here in order."
         }
       >
-        {/* An empty record: the printed strip with its turns still blank. */}
-        <div aria-hidden className="panel overflow-hidden">
-          <PrintedBorder />
-          <div className="grid grid-cols-3 divide-x-2 divide-dashed divide-input sm:grid-cols-6">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="grid h-36 place-items-center max-sm:nth-[n+4]:hidden">
-                <span className="size-14 rounded-full border-[3px] border-dashed border-input" />
-              </div>
-            ))}
-          </div>
+        <div className="flex flex-wrap justify-center gap-3">
+          {wallet !== "connected" && <ConnectButton className="btn btn-pot" />}
+          <Link to="/create" className="btn btn-line">
+            Start a circle
+          </Link>
         </div>
       </PageScene>
     );
   }
 
-  if (!circle) return null;
-
-  const contributionXlm = stroopsToXlm(circle.contribution_amount);
-
-  // Map members to display format
-  const members = circle.payout_order.map((addr) => {
-    const ms = circle.member_states.get(addr);
-    const onTimeCycles = circle.cycles.filter((c) => {
-      return c.contributions.get(addr) === true;
-    }).length;
-    return {
-      addr,
-      name: truncateAddr(addr),
-      onTime: onTimeCycles,
-      lateCount: ms?.missed_cycles ?? 0,
-      debt: ms?.debt ?? BigInt(0),
-      receivedPayout: ms?.has_received_payout ?? false,
-    };
-  });
-
-  // Closed cycles = history
-  const closedCycles = circle.cycles.filter((c) => c.closed);
-
-  const cadenceLabel = formatCycleDuration(circle.cycle_length_days);
-
   return (
     <PageScene
-      /* Header & Circle Selector */
       tone="indigo"
-      title={<>{circle.name} — the record</>}
+      title={circle.name}
       lead={
-        <p className="num">
-          Circle #{effectiveCircleId} · {circle.member_count} members · {cadenceLabel} ·{" "}
-          {circle.payout_order_type === "RandomPending"
-            ? "Randomized using Stellar ledger data"
-            : "Manual join order"}
-        </p>
+        <span className="num">
+          Record of circle #{circleId} · {circle.member_count} seats ·{" "}
+          {cadenceLabel(circle.cycle_seconds)} ·{" "}
+          {circle.payout_order_type === "RandomPending" ? "shuffled order" : "order of joining"}
+        </span>
       }
-      action={
-        /* Dropdown to switch between circles — only shown when the wallet has circles */
-        userCircles &&
-        userCircles.length > 0 && (
-          <div className="flex items-center gap-2.5">
-            <label htmlFor="circle-select-active" className="font-semibold">
-              Circle:
-            </label>
-            <select
-              id="circle-select-active"
-              value={effectiveCircleId}
-              onChange={(e) => {
-                const newId = e.target.value;
-                setSelectedCircleId(newId);
-                setActiveCircleId(newId);
-              }}
-              className="input num w-auto min-w-36 border-kajal font-semibold"
-            >
-              {userCircles.map((id) => (
-                <option key={id} value={String(id)}>
-                  Circle #{id}
-                </option>
-              ))}
-            </select>
-          </div>
-        )
-      }
+      action={<CirclePicker value={circleId} onPick={setActiveCircleId} />}
     >
-      {/* Unrolled ring timeline */}
-      <div className="panel overflow-hidden">
-        <PrintedBorder />
-        <ol
-          tabIndex={0}
-          aria-label="Payout turns, in order"
-          className={`flex gap-0.5 overflow-x-auto overscroll-x-contain -outline-offset-4 ${
-            circle.payout_order.length > 7 ? "lg:grid lg:grid-cols-6" : ""
-          }`}
-        >
-          {circle.payout_order.map((addr, i) => {
-            const done = i < circle.current_cycle - 1;
-            const current = i === circle.current_cycle - 1;
-            const name = truncateAddr(addr);
-            return (
-              <li
-                key={addr}
-                className={`flex min-w-36 flex-1 flex-col items-center px-3 pb-4 pt-5 text-center shadow-[0_0_0_1px_var(--kajal)] ${
-                  current
-                    ? "bg-marigold [scroll-initial-target:nearest]"
-                    : done
-                      ? "bg-[#d8f0df]"
-                      : ""
-                }`}
-              >
-                <span
-                  className={`grid size-12 place-items-center rounded-full border-[3px] ${
-                    current
-                      ? "border-kajal bg-kajal text-marigold"
-                      : done
-                        ? "border-leaf bg-leaf text-whitewash"
-                        : "border-dashed border-input"
-                  }`}
-                >
-                  {current ? (
-                    <Coins aria-hidden className="size-6" />
-                  ) : done ? (
-                    <Check aria-hidden className="size-6" strokeWidth={3} />
-                  ) : null}
-                </span>
-                <span className="num mt-3 text-lg font-bold leading-tight">Cycle {i + 1}</span>
-                <span
-                  title={addr}
-                  className={`num mt-0.5 text-sm ${current ? "font-bold" : "text-muted-foreground"}`}
-                >
-                  {name}
-                </span>
-                <span className="mt-1 text-sm font-semibold">
-                  {current
-                    ? circle.status === "Completed"
-                      ? "Last turn"
-                      : "This cycle"
-                    : done
-                      ? "Closed"
-                      : "To come"}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+      <Turns circle={circle} />
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-2">
+        <Payouts circle={circle} />
+        <Members circle={circle} />
       </div>
-
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2">
-        {/* Payout history from chain */}
-        <section className="panel overflow-hidden">
-          <h2 className={SECTION_TITLE}>Payouts</h2>
-          {closedCycles.length === 0 ? (
-            <p className="max-w-[48ch] px-5 pb-6 text-lg text-muted-foreground">
-              No cycles have closed yet. Payouts will appear here after each cycle closes.
-            </p>
-          ) : (
-            <ul className="divide-y-[1.5px] divide-border border-t-2 border-kajal">
-              {closedCycles.map((c) => {
-                const amountXlm = stroopsToXlm(c.amount_paid_out);
-                const dateStr =
-                  c.closed_at > 0
-                    ? new Date(c.closed_at * 1000).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "—";
-                const paidCount = Array.from(c.contributions.values()).filter(Boolean).length;
-                const missedCount = circle.member_count - paidCount;
-                const recipientName = truncateAddr(c.recipient);
-
-                return (
-                  <li
-                    key={c.cycle_number}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 px-5 py-4"
-                  >
-                    <span className="num truncate text-lg font-bold" title={c.recipient}>
-                      {recipientName}
-                    </span>
-                    <span className="num text-right text-lg font-bold">
-                      {formatAmount(amountXlm)} XLM
-                    </span>
-                    <span className="num text-muted-foreground">Cycle {c.cycle_number}</span>
-                    <span className="num text-right text-muted-foreground">{dateStr}</span>
-                    {missedCount > 0 && (
-                      <p className="col-span-2 mt-2 flex gap-2 text-sm font-medium text-vermilion">
-                        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-                        <span>
-                          {missedCount} member{missedCount > 1 ? "s" : ""} missed — pot reduced by{" "}
-                          {formatAmount(missedCount * contributionXlm)} XLM.
-                        </span>
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* Member reliability table */}
-        <section className="panel overflow-hidden">
-          <h2 id="reliability-title" className={SECTION_TITLE}>
-            Who pays on time
-          </h2>
-          <div
-            role="region"
-            aria-labelledby="reliability-title"
-            tabIndex={0}
-            className="overflow-x-auto overscroll-x-contain -outline-offset-4"
-          >
-            <table className="w-full text-left">
-              <thead>
-                <tr className={HEAD_ROW}>
-                  <th scope="col" className={TH}>
-                    Member
-                  </th>
-                  <th scope="col" className={TH}>
-                    On time
-                  </th>
-                  <th scope="col" className={TH}>
-                    Missed
-                  </th>
-                  <th scope="col" className={TH}>
-                    Debt
-                  </th>
-                  <th scope="col" className={TH}>
-                    Wallet
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((m) => (
-                  <tr key={m.addr} className={BODY_ROW}>
-                    <td className={`${TD} font-bold`} title={m.addr}>
-                      {m.name}
-                    </td>
-                    <td className={TD}>{m.onTime}</td>
-                    <td
-                      className={`${TD} ${m.lateCount > 0 ? "font-bold text-vermilion" : "text-muted-foreground"}`}
-                    >
-                      {m.lateCount}
-                    </td>
-                    <td
-                      className={`${TD} ${m.debt > BigInt(0) ? "font-bold text-vermilion" : "text-muted-foreground"}`}
-                    >
-                      {m.debt > BigInt(0) ? `${stroopsToXlm(m.debt)} XLM` : "—"}
-                    </td>
-                    <td className={`${TD} text-sm text-muted-foreground`} title={m.addr}>
-                      {truncateAddr(m.addr)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
-      {/* Supabase Event Audit Log */}
-      {supabaseEvents && supabaseEvents.length > 0 && (
-        <section className="panel mt-6 overflow-hidden">
-          <h2 id="audit-title" className={SECTION_TITLE}>
-            Supabase Audit Log
-          </h2>
-          <p className="-mt-2 px-5 pb-4 text-muted-foreground">
-            On-chain circle actions recorded in Supabase database.
-          </p>
-          <div
-            role="region"
-            aria-labelledby="audit-title"
-            tabIndex={0}
-            className="overflow-x-auto overscroll-x-contain -outline-offset-4"
-          >
-            <table className="w-full text-left">
-              <thead>
-                <tr className={HEAD_ROW}>
-                  <th scope="col" className={TH}>
-                    Event
-                  </th>
-                  <th scope="col" className={TH}>
-                    Wallet
-                  </th>
-                  <th scope="col" className={TH}>
-                    Tx Hash
-                  </th>
-                  <th scope="col" className={TH}>
-                    Time
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {supabaseEvents.map((evt, idx) => (
-                  <tr key={evt.id || idx} className={BODY_ROW}>
-                    <td className={TD}>
-                      <span className="inline-block font-bold lowercase first-letter:uppercase">
-                        {evt.event_type.replace(/_/g, " ").toUpperCase()}
-                      </span>
-                    </td>
-                    <td
-                      className={`${TD} text-muted-foreground`}
-                      title={evt.wallet_address ?? undefined}
-                    >
-                      {evt.wallet_address ? truncateAddr(evt.wallet_address) : "—"}
-                    </td>
-                    <td className={TD}>
-                      {evt.tx_hash ? (
-                        <a
-                          href={`https://stellar.expert/explorer/testnet/tx/${evt.tx_hash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={evt.tx_hash}
-                          className="link -my-3 inline-block py-3"
-                        >
-                          {evt.tx_hash.slice(0, 8)}…
-                        </a>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className={`${TD} text-muted-foreground`}>
-                      {evt.created_at ? new Date(evt.created_at).toLocaleString() : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      {events.length > 0 && (
+        <div className="mt-5">
+          <Table title="Transactions" head={["What", "Wallet", "Amount", "Transaction", "When"]}>
+            {events.map((event) => (
+              <tr key={event.id ?? event.tx_hash}>
+                <td className="font-semibold">{EVENTS[event.event_type]}</td>
+                <td title={event.wallet_address}>{truncateAddr(event.wallet_address)}</td>
+                <td>
+                  {event.amount_xlm} {event.details?.token ?? circle.token}
+                </td>
+                <td>{event.tx_hash && <ExplorerLink kind="tx" id={event.tx_hash} />}</td>
+                <td>{event.created_at && new Date(event.created_at).toLocaleString()}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
       )}
-
-      {/* Chain info */}
-      <p
-        data-tone="kajal"
-        className="num mt-6 w-fit max-w-[80ch] rounded-[1.25rem] bg-ground px-5 py-4 text-on-ground-soft"
-      >
-        All circle state on this page is read live from the Stellar Testnet smart contract. Circle #
-        {effectiveCircleId} · contract{" "}
-        <a
-          href={`https://stellar.expert/explorer/testnet/contract/${import.meta.env.VITE_SOROBAN_CONTRACT_ID}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="link"
-        >
-          {(import.meta.env.VITE_SOROBAN_CONTRACT_ID || "").slice(0, 8)}…
-        </a>
+      <p className="chain-note mt-5">
+        Read live from contract <ExplorerLink kind="contract" id={CONTRACT_ID} /> on Stellar
+        testnet.
       </p>
     </PageScene>
   );
 }
 
-const SECTION_TITLE = "px-5 pb-3 pt-5 font-display text-3xl leading-tight";
-const HEAD_ROW = "border-y-2 border-kajal bg-secondary text-sm text-muted-foreground";
-const BODY_ROW = "border-b-[1.5px] border-border last:border-0";
-const TH =
-  "whitespace-nowrap px-1.5 py-3 font-semibold first:pl-4 last:pr-4 sm:px-3 sm:first:pl-5 sm:last:pr-5";
-const TD =
-  "num whitespace-nowrap px-1.5 py-3 first:pl-4 last:pr-4 sm:px-3 sm:first:pl-5 sm:last:pr-5";
+/** The ring unrolled: one stop per seat, in payout order. */
+function Turns({ circle }: { circle: OnChainCircle }) {
+  if (circle.payout_order.length === 0) return null;
+  return (
+    <div className="panel overflow-hidden">
+      <ol tabIndex={0} aria-label="Payout turns, in order" className="turns">
+        {circle.payout_order.map((member, i) => {
+          const closed = circle.cycles[i]?.closed ?? false;
+          const current = !closed && circle.status === "Active" && i === circle.current_cycle - 1;
+          return (
+            <li key={member} data-state={closed ? "closed" : current ? "now" : undefined}>
+              <span className="turn-mark">
+                {closed ? (
+                  <Check aria-hidden className="size-5" />
+                ) : current ? (
+                  <Coins aria-hidden className="size-5" />
+                ) : null}
+              </span>
+              <span className="num mt-2.5 font-bold leading-tight">Cycle {i + 1}</span>
+              <span className="num text-sm text-muted-foreground" title={member}>
+                {truncateAddr(member)}
+              </span>
+              <span className="mt-1 text-sm font-semibold">
+                {closed ? "Paid out" : current ? "Now" : "To come"}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function Payouts({ circle }: { circle: OnChainCircle }) {
+  const closed = circle.cycles.filter((c) => c.closed);
+  if (closed.length === 0) {
+    return (
+      <section className="panel p-5">
+        <h2 className="text-xl font-bold">Payouts</h2>
+        <p className="mt-1 text-muted-foreground">The first one shows up when a cycle closes.</p>
+      </section>
+    );
+  }
+  return (
+    <Table title="Payouts" head={["Cycle", "To", "Pot", "Missed", "Date"]}>
+      {closed.map((c) => {
+        const missed = circle.member_count - [...c.contributions.values()].filter(Boolean).length;
+        return (
+          <tr key={c.cycle_number}>
+            <td>{c.cycle_number}</td>
+            <td title={c.recipient}>{truncateAddr(c.recipient)}</td>
+            <td className="font-semibold">{money(c.amount_paid_out, circle.token)}</td>
+            <td className={missed ? "font-semibold text-vermilion" : undefined}>{missed || "—"}</td>
+            <td>
+              {new Date(c.closed_at * 1000).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </td>
+          </tr>
+        );
+      })}
+    </Table>
+  );
+}
+
+function Members({ circle }: { circle: OnChainCircle }) {
+  return (
+    <Table title="Who pays on time" head={["Member", "Paid", "Missed", "Owes", "Got the pot"]}>
+      {circle.payout_order.map((member) => {
+        const state = circle.member_states.get(member);
+        const paid = circle.cycles.filter((c) => c.contributions.get(member)).length;
+        const owes = state?.debt ?? 0n;
+        const missed = state?.missed_cycles ?? 0;
+        return (
+          <tr key={member}>
+            <td title={member} className="font-semibold">
+              {truncateAddr(member)}
+            </td>
+            <td>{paid}</td>
+            <td className={missed ? "font-semibold text-vermilion" : undefined}>{missed || "—"}</td>
+            <td className={owes ? "font-semibold text-vermilion" : undefined}>
+              {owes ? money(owes, circle.token) : "—"}
+            </td>
+            <td>{state?.has_received_payout ? "Yes" : "Not yet"}</td>
+          </tr>
+        );
+      })}
+    </Table>
+  );
+}
+
+function Table({ title, head, children }: { title: string; head: string[]; children: ReactNode }) {
+  return (
+    <section className="panel overflow-hidden">
+      <h2 className="px-5 py-4 text-xl font-bold leading-tight">{title}</h2>
+      <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto">
+        <table className="record num">
+          <thead>
+            <tr>
+              {head.map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

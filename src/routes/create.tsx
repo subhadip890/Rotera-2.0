@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Minus, Plus, TriangleAlert, Zap } from "lucide-react";
-import { PageScene } from "@/components/world/PageScene";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Minus, Plus } from "lucide-react";
+import { CopyLink } from "@/components/circle/CopyLink";
+import { ExplorerLink } from "@/components/circle/ExplorerLink";
+import { Notice } from "@/components/circle/Notice";
 import { Roundtable } from "@/components/roundtable/Roundtable";
-import { randomizeOrder } from "@/lib/rotera";
-import { useCreateCircleMutation } from "@/hooks/useSorobanQueries";
-import { useRotera } from "@/store/useRotera";
-import { mapSorobanError } from "@/lib/soroban";
+import { ConnectButton } from "@/components/wallet/ConnectButton";
+import { PageScene } from "@/components/world/PageScene";
+import { useCreateCircle } from "@/hooks/useSorobanQueries";
+import { TOKENS, type TokenCode } from "@/lib/network";
 import { trackEvent } from "@/lib/posthog";
-import { copyToClipboard } from "@/lib/clipboard";
+import { CADENCES, cadenceLabel } from "@/lib/rotera";
+import { freeSeats } from "@/lib/seats";
+import { describeError, money, toUnits } from "@/lib/soroban";
+import { useRotera } from "@/store/useRotera";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -17,7 +22,7 @@ export const Route = createFileRoute("/create")({
       {
         name: "description",
         content:
-          "Set the contribution, the schedule and the payout order, then send one invite link to your group. The order is locked once the circle is live.",
+          "Set the contribution, the schedule and the payout order, then send one invite link to your group. Save in USDC or XLM on Stellar.",
       },
       { property: "og:title", content: "Start a circle — Rotera" },
       {
@@ -29,342 +34,242 @@ export const Route = createFileRoute("/create")({
   component: CreateCircle,
 });
 
-function CreateCircle() {
-  const navigate = useNavigate();
-  const { wallet, address, connect, setActiveCircleId } = useRotera();
-  const connected = wallet === "connected";
+const CURRENCIES: Record<TokenCode, string> = {
+  USDC: "Digital dollars",
+  XLM: "Stellar's own coin",
+};
+const MIN_SEATS = 3;
+const MAX_SEATS = 12;
+const [REAL, QUICK] = [
+  CADENCES.filter((c) => c.seconds >= 86_400),
+  CADENCES.filter((c) => c.seconds < 86_400),
+];
 
-  // Test-mode flag — set VITE_ENABLE_TEST_CYCLES=true for accelerated Testnet demo cycles.
-  // When true: only test cycle options are shown (no misleading Weekly/Biweekly/Monthly labels).
-  const IS_TEST_MODE = import.meta.env["VITE_ENABLE_TEST_CYCLES"] === "true";
+function CreateCircle() {
+  const connected = useRotera((s) => s.wallet === "connected");
+  const setActiveCircleId = useRotera((s) => s.setActiveCircleId);
+  const create = useCreateCircle();
 
   const [name, setName] = useState("Sunday Six");
-  const [amount, setAmount] = useState("200");
-  // Default to 30-second test cycle in test mode; Weekly label in production mode.
-  const [cadence, setCadence] = useState(IS_TEST_MODE ? "30s" : "Weekly");
-  const [memberCount, setMemberCount] = useState(6);
-  const [seed, setSeed] = useState<number | null>(null);
-  const [orderType, setOrderType] = useState<"Manual" | "RandomPending">("Manual");
-  const [invite, setInvite] = useState<string | null>(null);
-  const [realCircleId, setRealCircleId] = useState<string | null>(null);
-  const [txHash, setTxHash] = useState<string | null>(null);
+  const [amount, setAmount] = useState("20");
+  const [token, setToken] = useState<TokenCode>("USDC");
+  const [seconds, setSeconds] = useState<number>(CADENCES[0].seconds);
+  const [seats, setSeats] = useState(6);
+  const [random, setRandom] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
+  const id = useId();
 
-  const createCircleMutation = useCreateCircleMutation();
+  const share = /^\d*[.,]?\d*$/.test(amount.trim()) ? Number(amount.trim().replace(",", ".")) : NaN;
+  const units = share > 0 && share < 1e9 ? toUnits(share) : 0n;
 
-  const seats = Array.from({ length: memberCount }, (_, i) => ({
-    id: String(i),
-    name: `Seat ${i + 1}`,
-    status: "waiting" as const,
-  }));
-
-  const parsedAmount = parseFloat(amount.trim());
-  const potPerCycle = (isNaN(parsedAmount) || parsedAmount < 0 ? 0 : parsedAmount) * memberCount;
-
-  async function submit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (isSubmitting || createCircleMutation.isPending) return;
+    if (create.isPending) return;
+    // The deposit is a tenth of a share, and the contract counts in whole units.
+    if (units < 10n) {
+      setError("Enter how much each person pays, as a number above 0.");
+      return;
+    }
     setError(null);
-
-    if (!connected) {
-      setError("Connect your Freighter wallet before creating a circle.");
-      return;
-    }
-
-    const cleanAmount = parseFloat(amount.trim());
-    if (isNaN(cleanAmount) || !isFinite(cleanAmount) || cleanAmount <= 0) {
-      setError("Contribution amount must be greater than 0 XLM.");
-      return;
-    }
-
-    if (memberCount < 3 || memberCount > 12) {
-      setError("A circle needs between 3 and 12 members.");
-      return;
-    }
-
-    const circleName = name.trim() || "My Circle";
-
-    trackEvent("circle_create_started", {
-      member_count: memberCount,
-      cadence,
-      amount: cleanAmount,
-      order_type: orderType,
-    });
-
-    setIsSubmitting(true);
+    trackEvent("circle_create_started", { seats, seconds, amount: share, token, random });
     try {
-      const res = await createCircleMutation.mutateAsync({
-        name: circleName,
-        amount: cleanAmount,
-        cadence,
-        memberCount,
-        payoutOrderType: orderType,
+      const { circleId } = await create.mutateAsync({
+        name: name.trim() || "My circle",
+        contribution: units,
+        cycleSeconds: seconds,
+        memberCount: seats,
+        payoutOrderType: random ? "RandomPending" : "Manual",
+        token,
       });
-
-      setRealCircleId(res.circleId);
-      setTxHash(res.txHash);
-      setActiveCircleId(res.circleId); // persist for dashboard use
-
-      // Use the real on-chain circle ID in the invite URL
-      const origin = typeof window !== "undefined" ? window.location.origin : "https://rotera.app";
-      setInvite(`${origin}/join/${res.circleId}`);
-    } catch (err: any) {
-      setError(mapSorobanError(err));
-    } finally {
-      setIsSubmitting(false);
+      setActiveCircleId(circleId);
+      // What comes next is much shorter than the form.
+      window.scrollTo(0, 0);
+    } catch (e) {
+      setError(describeError(e));
     }
   }
+
+  const made = create.data;
 
   return (
     <PageScene
       tone="marigold"
-      title="Start a circle"
-      lead="Write down the agreement your group already made. Once the first person joins, the amount, the schedule and the order can't be changed by anyone — including you."
+      title={made ? "Your circle is live" : "Start a circle"}
+      lead={
+        made
+          ? "Send the link to your group. It starts by itself when the last seat is taken."
+          : "Write down what your group already agreed. Nobody can change it afterwards, including you."
+      }
       table={
-        <>
-          <Roundtable seats={seats} currentSeat={0} size={520} idle={false} />
-          <p className="plaque scene-sign">
-            <span className="num">{memberCount}</span> seats at the table
-          </p>
-        </>
+        <Roundtable
+          seats={freeSeats(seats)}
+          currentSeat={0}
+          size={520}
+          idle={false}
+          caption={`${seats} seats at the table`}
+        />
       }
     >
-      <div className="space-y-5">
-        {!connected && (
-          <div className="plank flex flex-col gap-4 rounded-[1.25rem] bg-kajal p-5 text-whitewash [--focus:var(--marigold)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div className="min-w-0">
-              <p className="text-xl font-bold leading-tight">Connect a wallet to create a circle</p>
-              <p className="mt-1.5 text-whitewash/80">
-                Freighter wallet required. Your wallet signs the on-chain create transaction.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void connect()}
-              disabled={wallet === "connecting"}
-              className="btn btn-line shrink-0"
+      {made ? (
+        <div className="panel p-5 sm:p-7">
+          <h2 className="text-2xl font-bold leading-tight [overflow-wrap:anywhere]">
+            {create.variables.name}
+          </h2>
+          <p className="mt-1 text-muted-foreground">
+            Circle #{made.circleId} · transaction <ExplorerLink kind="tx" id={made.txHash} />
+          </p>
+          <div className="mt-5">
+            <CopyLink circleId={made.circleId} />
+          </div>
+          <p className="mt-5 text-muted-foreground">
+            You don't have a seat yet. Take yours like everybody else
+            {random ? "." : ": the order of joining is the order of payouts."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              to="/join/$circleId"
+              params={{ circleId: made.circleId }}
+              className="btn btn-kajal"
             >
-              {wallet === "connecting" ? "Waiting for Freighter…" : "Connect wallet"}
+              Take my seat
+            </Link>
+            <button type="button" onClick={() => create.reset()} className="btn btn-line">
+              Start another
             </button>
           </div>
-        )}
-
+        </div>
+      ) : (
         <form onSubmit={submit} className="panel overflow-hidden">
           <div className="grid gap-x-5 gap-y-6 p-5 sm:grid-cols-2 sm:p-7">
-            <Field label="Circle name" htmlFor="c-name">
+            <Field label="Circle name" htmlFor={`${id}-name`}>
               <input
-                id="c-name"
+                id={`${id}-name`}
                 value={name}
+                maxLength={40}
                 onChange={(e) => setName(e.target.value)}
                 className="input"
               />
             </Field>
-            <Field label="Contribution per person (XLM)" htmlFor="c-amount">
+            <Field label="Seats" htmlFor={`${id}-seats`}>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={seats === MIN_SEATS}
+                  onClick={() => setSeats(seats - 1)}
+                  className="btn btn-line size-12 shrink-0 p-0"
+                  aria-label="Remove a seat"
+                >
+                  <Minus aria-hidden className="size-5" />
+                </button>
+                <output
+                  id={`${id}-seats`}
+                  className="num w-14 text-center text-2xl font-bold leading-none"
+                >
+                  {seats}
+                </output>
+                <button
+                  type="button"
+                  disabled={seats === MAX_SEATS}
+                  onClick={() => setSeats(seats + 1)}
+                  className="btn btn-line size-12 shrink-0 p-0"
+                  aria-label="Add a seat"
+                >
+                  <Plus aria-hidden className="size-5" />
+                </button>
+              </div>
+            </Field>
+
+            <fieldset className="min-w-0 sm:col-span-2">
+              <legend className="font-semibold">Save in</legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-3">
+                {(Object.keys(TOKENS) as TokenCode[]).map((code) => (
+                  <label key={code} className="choice">
+                    <input
+                      type="radio"
+                      name="token"
+                      checked={token === code}
+                      onChange={() => setToken(code)}
+                      className="size-4.5 shrink-0 accent-kajal"
+                    />
+                    <span>
+                      <span className="block font-bold leading-tight">{code}</span>
+                      <span className="text-sm text-muted-foreground">{CURRENCIES[code]}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <Field label={`Each person pays (${token})`} htmlFor={`${id}-amount`}>
               <input
-                id="c-amount"
+                id={`${id}-amount`}
                 inputMode="decimal"
+                autoComplete="off"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 className="input num"
               />
             </Field>
-            <Field label="How often" htmlFor="c-cadence">
+            <Field label="How often" htmlFor={`${id}-cadence`}>
               <select
-                id="c-cadence"
-                value={cadence}
-                onChange={(e) => setCadence(e.target.value)}
+                id={`${id}-cadence`}
+                value={seconds}
+                onChange={(e) => setSeconds(Number(e.target.value))}
                 className="input"
               >
-                {IS_TEST_MODE ? (
-                  // ── Accelerated Test Mode ────────────────────────────────
-                  // The current Testnet contract interprets all values <= 3600
-                  // as seconds. These options are the ONLY honest choices.
-                  // Weekly/Biweekly/Monthly labels are intentionally hidden to
-                  // avoid misrepresenting the cycle duration.
-                  <>
-                    <option value="10s">10-second test cycle</option>
-                    <option value="30s">30-second test cycle</option>
-                    <option value="60s">60-second test cycle</option>
-                    <option value="5min">5-minute test cycle</option>
-                  </>
-                ) : (
-                  // ── Production Mode (future mainnet contract) ────────────
-                  // These labels are shown only when test mode is disabled.
-                  // A mainnet contract using cycle_duration_seconds: u64 would
-                  // receive 604800 / 1209600 / 2592000 seconds directly.
-                  <>
-                    <option value="Weekly">Weekly (7 days)</option>
-                    <option value="Every two weeks">Every two weeks (14 days)</option>
-                    <option value="Monthly">Monthly (30 days)</option>
-                  </>
-                )}
+                {REAL.map((c) => (
+                  <option key={c.seconds} value={c.seconds}>
+                    {c.label}
+                  </option>
+                ))}
+                <optgroup label="To try it out">
+                  {QUICK.map((c) => (
+                    <option key={c.seconds} value={c.seconds}>
+                      Every {c.label.replace(/^1 /, "")}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
-              {IS_TEST_MODE && (
-                <p className="mt-2 flex gap-1.5 text-sm leading-snug text-muted-foreground">
-                  <Zap aria-hidden className="mt-0.5 size-4 shrink-0 text-vermilion" />
-                  Accelerated Testnet demo — cycles run in seconds, not days. Production cadences
-                  require a mainnet contract redeployment.
-                </p>
-              )}
             </Field>
-            <Field label="Seats" htmlFor="c-seats">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setMemberCount((n) => Math.max(3, n - 1))}
-                  className="btn btn-line size-12 shrink-0 p-0"
-                  aria-label="Remove a seat"
-                >
-                  <Minus aria-hidden className="size-5" strokeWidth={2.75} />
-                </button>
-                <span id="c-seats" className="num w-14 text-center text-3xl font-bold leading-none">
-                  {memberCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMemberCount((n) => Math.min(12, n + 1))}
-                  className="btn btn-line size-12 shrink-0 p-0"
-                  aria-label="Add a seat"
-                >
-                  <Plus aria-hidden className="size-5" strokeWidth={2.75} />
-                </button>
-              </div>
-            </Field>
-          </div>
 
-          <div className="rule mx-5 py-6 sm:mx-7">
-            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
-              <h2 className="text-xl font-bold">Payout order</h2>
-              <div className="flex items-center gap-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={orderType === "RandomPending"}
-                    onChange={(e) => setOrderType(e.target.checked ? "RandomPending" : "Manual")}
-                    className="size-5 shrink-0 accent-kajal"
-                  />
-                  Randomize on-chain at activation
-                </label>
-              </div>
-            </div>
-            <p className="mt-1 text-muted-foreground">
-              {orderType === "RandomPending"
-                ? "Order will be deterministically shuffled using Stellar ledger data when the last seat is filled — verifiable on-chain."
-                : "Seats are filled in join order. Share the invite link with members in your agreed payout sequence."}
-            </p>
-
-            {seed !== null && orderType === "Manual" && (
-              <p className="num mt-3 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
-                Preview drawn with Fisher-Yates from seed {seed}. The binding order comes from the
-                chain when the circle activates.
-              </p>
-            )}
-          </div>
-
-          <div className="border-t-2 border-kajal bg-secondary p-5 sm:p-7">
-            <dl className="space-y-2">
-              <Row k="Each person pays" v={`${Number(amount) || 0} XLM`} />
-              <Row k="How often" v={cadence.toLowerCase()} />
-              <Row k="Pot per cycle" v={`${potPerCycle.toLocaleString("en-US")} XLM`} />
-              <Row k="Full rotation" v={`${memberCount} cycles`} />
-              <Row
-                k="Payout order"
-                v={orderType === "RandomPending" ? "Randomised on-chain" : "Join order"}
+            <label className="flex cursor-pointer gap-3 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={random}
+                onChange={(e) => setRandom(e.target.checked)}
+                className="mt-1 size-4.5 shrink-0 accent-kajal"
               />
+              <span>
+                <span className="block font-semibold">Shuffle the payout order</span>
+                <span className="text-muted-foreground">
+                  {random
+                    ? "The contract draws the order from the ledger when the last seat is taken."
+                    : "Off: whoever joins first is paid first."}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          <div className="border-t border-border bg-secondary p-5 sm:p-7">
+            <dl className="space-y-2">
+              <Row k="Pot per cycle" v={money(units * BigInt(seats), token)} />
+              <Row
+                k="Full rotation"
+                v={`${seats} cycles · ${cadenceLabel(seconds).toLowerCase()}`}
+              />
+              <Row k="Deposit, returned at the end" v={money(units / 10n, token)} />
             </dl>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-5 flex gap-2.5 rounded-xl bg-whitewash p-3.5 font-medium text-vermilion"
-              >
-                <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
-                <span className="min-w-0 break-words">{error}</span>
-              </p>
+            {error && <Notice className="mt-5">{error}</Notice>}
+            {connected ? (
+              <button type="submit" disabled={create.isPending} className="btn btn-pot mt-6 w-full">
+                {create.isPending ? "Approve it in your wallet…" : "Create circle"}
+              </button>
+            ) : (
+              <ConnectButton className="btn btn-pot mt-6 w-full" />
             )}
-
-            <button
-              type="submit"
-              disabled={createCircleMutation.isPending || isSubmitting || !connected}
-              className="btn btn-pot mt-6 w-full"
-            >
-              {createCircleMutation.isPending || isSubmitting
-                ? "Signing & creating circle on Stellar…"
-                : "Create circle and get the invite link"}
-            </button>
           </div>
         </form>
-
-        {invite && realCircleId && (
-          <div
-            data-tone="leaf"
-            className="plank rounded-[1.25rem] border-2 border-kajal bg-ground p-5 text-on-ground sm:p-7"
-          >
-            <h2 className="break-words font-display text-3xl leading-tight">
-              {name} is live on Stellar Testnet
-            </h2>
-            <p className="mt-2 text-on-ground-soft">
-              Send this link to your group. Each person claims their seat by connecting a wallet and
-              joining.
-            </p>
-            <p className="num mt-4 break-all rounded-xl bg-whitewash px-4 py-3 text-lg font-semibold text-kajal">
-              {invite}
-            </p>
-            {txHash && (
-              <p className="num mt-2 text-sm text-on-ground-soft">
-                Circle #{realCircleId} · tx{" "}
-                <a
-                  href={`https://stellar.expert/explorer/testnet/tx/${txHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={txHash}
-                  className="link"
-                >
-                  {txHash.slice(0, 8)}…{txHash.slice(-6)}
-                </a>
-              </p>
-            )}
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!invite) return;
-                  const ok = await copyToClipboard(invite);
-                  if (ok) {
-                    setCopied(true);
-                    setCopyError(false);
-                    trackEvent("invite_copied", {
-                      circle_id: realCircleId,
-                      source: "create_success",
-                    });
-                    setTimeout(() => setCopied(false), 1800);
-                  } else {
-                    setCopyError(true);
-                    setTimeout(() => setCopyError(false), 3000);
-                  }
-                }}
-                className="btn btn-pot min-w-44"
-              >
-                {copied
-                  ? "Copied!"
-                  : copyError
-                    ? "Couldn't copy — please copy manually"
-                    : "Copy invite link"}
-              </button>
-              <Link
-                to="/join/$circleId"
-                params={{ circleId: realCircleId! }}
-                className="btn btn-line"
-              >
-                Open circle
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
     </PageScene>
   );
 }
@@ -376,7 +281,7 @@ function Field({
 }: {
   label: string;
   htmlFor: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="min-w-0">
@@ -392,7 +297,7 @@ function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className="text-muted-foreground">{k}</dt>
-      <dd className="num min-w-0 break-words text-right font-bold">{v}</dd>
+      <dd className="num min-w-0 text-right font-bold [overflow-wrap:anywhere]">{v}</dd>
     </div>
   );
 }

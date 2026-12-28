@@ -1,143 +1,94 @@
 import { create } from "zustand";
-import { connectFreighter, WalletConnectionError } from "@/lib/stellar";
 import { identifyUser, trackEvent } from "@/lib/posthog";
 import { captureException } from "@/lib/sentry";
+import { connectWallet, disconnectWallet, WalletCancelled } from "@/lib/wallet";
 
-type WalletState = "disconnected" | "connecting" | "connected" | "rejected";
+const ADDRESS_KEY = "rotera_connected_address";
+const CIRCLE_KEY = "rotera_circle_id";
+const GUIDE_KEY = "rotera_guide_done";
 
-const STORAGE_WALLET_KEY = "rotera_connected_address";
-const SESSION_CIRCLE_KEY = "rotera_circle_id";
+/** Storage can be switched off or full. The app works without it. */
+function keep(store: "localStorage" | "sessionStorage", key: string, value: string | null) {
+  try {
+    if (value === null) window[store].removeItem(key);
+    else window[store].setItem(key, value);
+  } catch {
+    // Then it is only remembered until the page closes.
+  }
+}
+
+function recall(store: "localStorage" | "sessionStorage", key: string) {
+  try {
+    return window[store].getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+type Payout = { recipient: string; amount: string; cycle: number };
 
 type RoteraStore = {
-  wallet: WalletState;
+  wallet: "disconnected" | "connecting" | "connected" | "rejected";
   address: string | null;
   walletError: string | null;
-  // UI-only state
   activeCircleId: string | null;
-  lastPayout: { recipient: string; amount: number; cycle: number } | null;
+  lastPayout: Payout | null;
   onboardingDone: boolean;
-  // Actions
+  /** Picks up the last visit. Runs after hydration, so the server's page still matches. */
+  restore: () => void;
   connect: () => Promise<void>;
   disconnect: () => void;
   setActiveCircleId: (id: string) => void;
-  setLastPayout: (payout: { recipient: string; amount: number; cycle: number } | null) => void;
+  setLastPayout: (payout: Payout) => void;
   dismissPayout: () => void;
   finishOnboarding: () => void;
 };
 
-const getStoredAddress = (): string | null => {
-  if (typeof window === "undefined" || typeof localStorage === "undefined") return null;
-  try {
-    return localStorage.getItem(STORAGE_WALLET_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const getStoredCircleId = (): string | null => {
-  if (typeof window === "undefined") return null;
-  try {
-    return sessionStorage.getItem(SESSION_CIRCLE_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const initialAddress = getStoredAddress();
-
 export const useRotera = create<RoteraStore>((set) => ({
-  wallet: initialAddress ? "connected" : "disconnected",
-  address: initialAddress,
+  wallet: "disconnected",
+  address: null,
   walletError: null,
-  activeCircleId: getStoredCircleId(),
+  activeCircleId: null,
   lastPayout: null,
-  onboardingDone: false,
+  onboardingDone: true,
+
+  restore: () => {
+    const address = recall("localStorage", ADDRESS_KEY);
+    set({
+      ...(address && { address, wallet: "connected" as const }),
+      activeCircleId: recall("sessionStorage", CIRCLE_KEY),
+      onboardingDone: recall("localStorage", GUIDE_KEY) !== null,
+    });
+  },
 
   connect: async () => {
     set({ wallet: "connecting", walletError: null });
     try {
-      const realAddress = await connectFreighter();
-
-      if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-        try {
-          localStorage.setItem(STORAGE_WALLET_KEY, realAddress);
-        } catch {
-          // ignore storage errors
-        }
+      const { address, wallet } = await connectWallet();
+      keep("localStorage", ADDRESS_KEY, address);
+      set({ wallet: "connected", address });
+      identifyUser(address);
+      trackEvent("wallet_connected", { wallet });
+    } catch (e) {
+      if (e instanceof WalletCancelled) {
+        set({ wallet: "disconnected" });
+        return;
       }
-
-      set({
-        wallet: "connected",
-        address: realAddress,
-        walletError: null,
-      });
-
-      identifyUser(realAddress);
-      trackEvent("wallet_connected", { wallet: "Freighter", address: realAddress });
-    } catch (err: any) {
-      const errMsg =
-        err instanceof WalletConnectionError
-          ? err.message
-          : err?.message || "Wallet connection failed.";
-
-      const errCode = err instanceof WalletConnectionError ? err.code : "UNKNOWN";
-
-      // NOT_INSTALLED is a user-facing condition (Freighter browser extension not present),
-      // not an application error. Don't send it to Sentry — it would just create noise.
-      // Unexpected errors (REJECTED, UNKNOWN, network failures) are still reported.
-      if (!(err instanceof WalletConnectionError) || err.code !== "NOT_INSTALLED") {
-        captureException(err, { context: "wallet_connect", code: errCode });
-      }
-
-      // Clear any stored address — do NOT fall back to a fake address
-      if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-        try {
-          localStorage.removeItem(STORAGE_WALLET_KEY);
-        } catch {
-          // ignore
-        }
-      }
-
-      set({
-        wallet: "rejected",
-        address: null,
-        walletError: errMsg,
-      });
-
-      trackEvent("wallet_connect_failed", {
-        error_code: errCode,
-        error_message: errMsg,
-      });
+      captureException(e, { context: "wallet_connect" });
+      set({ wallet: "rejected", walletError: (e as Error).message });
     }
   },
 
   disconnect: () => {
-    if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-      try {
-        localStorage.removeItem(STORAGE_WALLET_KEY);
-      } catch {
-        // ignore
-      }
-    }
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.removeItem(SESSION_CIRCLE_KEY);
-      } catch {
-        // ignore
-      }
-    }
+    keep("localStorage", ADDRESS_KEY, null);
+    keep("sessionStorage", CIRCLE_KEY, null);
     set({ wallet: "disconnected", address: null, activeCircleId: null, walletError: null });
     trackEvent("wallet_disconnected");
+    void disconnectWallet();
   },
 
-  setActiveCircleId: (id: string) => {
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem(SESSION_CIRCLE_KEY, id);
-      } catch {
-        // ignore
-      }
-    }
+  setActiveCircleId: (id) => {
+    keep("sessionStorage", CIRCLE_KEY, id);
     set({ activeCircleId: id });
   },
 
@@ -145,6 +96,7 @@ export const useRotera = create<RoteraStore>((set) => ({
   dismissPayout: () => set({ lastPayout: null }),
 
   finishOnboarding: () => {
+    keep("localStorage", GUIDE_KEY, "1");
     set({ onboardingDone: true });
     trackEvent("onboarding_completed");
   },

@@ -18,7 +18,7 @@ import {
 } from "./time";
 
 /*
- * The film. Everything here is worked out from the second alone, so scroll can run it both
+ * The story. Everything here is worked out from the second alone, so scroll can run it both
  * ways and a render can ask for any frame.
  */
 
