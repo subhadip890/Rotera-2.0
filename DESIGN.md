@@ -4,7 +4,7 @@ Rotera is a savings circle (chit fund, susu, tanda, ajo, stokvel) enforced by a 
 
 The table never moves. The world turns round it: six painted sets stand in a ring, rise behind the table like a pop-up book as they come round, and fold flat again as they leave. Seen from above, all six lie open as one flower.
 
-The look is painted toy theatre: hand-turned dolls, painted clay, block-printed borders, sign-painter lettering. Colour is flat, saturated and owns whole screens. It is not cream paper, not glass, not neon on black.
+The stage is painted toy theatre: hand-turned dolls, painted clay, saturated flat colour. The page in front of it is the opposite: plain dark cards for words, plain white panels for work. The stage has the character, the interface stays out of its way.
 
 ## The metaphor is the mechanism
 
@@ -25,14 +25,14 @@ Nothing on screen may contradict live contract state. The story uses an example 
 
 `StageCanvas` is mounted once at the root and never leaves. Going to another page turns the ring to that page's set.
 
-| Page                       | Set (`data-tone`)        | Signboard   |
-| -------------------------- | ------------------------ | ----------- |
-| Home                       | All six, one per chapter | Per chapter |
-| `/circle`, 404             | `peacock`                | indigo      |
-| `/create`                  | `marigold`               | indigo      |
-| `/join`, `/join/$circleId` | `rani`                   | peacock     |
-| `/history`                 | `indigo`                 | marigold    |
-| Error pages                | `indigo`                 | vermilion   |
+| Page                       | Set (`data-tone`)        |
+| -------------------------- | ------------------------ |
+| Home                       | All six, one per chapter |
+| `/circle`, 404             | `peacock`                |
+| `/create`                  | `marigold`               |
+| `/join`, `/join/$circleId` | `rani`                   |
+| `/history`                 | `indigo`                 |
+| Error pages                | `indigo`                 |
 
 How a page talks to the stage (`src/components/stage/store.ts`):
 
@@ -41,7 +41,7 @@ How a page talks to the stage (`src/components/stage/store.ts`):
 - No table on the page: the table sinks and the floor shows its rosette.
 - `cue.hidden` is true while a sheet of the page covers the whole stage. Nothing is drawn then.
 
-Nothing on an inner page lies straight on the set. The title hangs on a signboard, everything else is on a panel. On a phone the table keeps the top of the window and one solid sheet slides over it.
+Nothing on an inner page lies straight on the set. The title has a dark card, everything else is on a white panel. On a phone the table keeps the top of the window and one dark sheet slides over it.
 
 ### Turning the page
 
@@ -51,7 +51,7 @@ Going to another page turns the ring one notch. The old panels leave with the ol
 
 ## The story, second by second
 
-Home and the film are the same 84 seconds. `src/components/stage/beats.ts` holds the clock, and `engine/score.ts` works the whole picture out from the second alone: the same second always gives the same frame, forwards, backwards or out of order.
+Home is one take of 84 seconds. `src/components/stage/beats.ts` holds the clock, and `engine/score.ts` works the whole picture out from the second alone: the same second always gives the same frame, forwards, backwards or out of order.
 
 | Seconds  | Chapter                                       | Set       |
 | -------- | --------------------------------------------- | --------- |
@@ -64,30 +64,14 @@ Home and the film are the same 84 seconds. `src/components/stage/beats.ts` holds
 | 64 to 74 | Six weeks, six pots: the flower from above    | all six   |
 | 74 to 84 | Pull up a seat                                | peacock   |
 
-On the page, scroll moves the clock. The curtain goes up by itself, so scroll starts at second 6. In the film the clock runs, with captions and a music-box score (`music.ts`, synthesised, no audio files).
-
-## Making a video
-
-Open `/?film&finish=film` at the size you want, for example 1920x1080 or 1080x1920. The page waits on second 0 with its controls hidden and gives scripts one handle:
-
-```js
-await window.__ROTERA_FILM__.seek(12.5); // draws exactly that second, captions included
-window.__ROTERA_FILM__.duration; // 84
-```
-
-Seek, take a screenshot, move on by 1/30 or 1/60 of a second. Slow machines make the render slower, never worse. `renderMusic()` in `music.ts` returns the score as an `AudioBuffer`.
-
-- Everything in the film is measured in the window, so the same frame comes out the same at every size. For 4K, keep a window of 1920x1080 and render at a device scale of 2.
-- A window wider than 11:10 has the words on the left. A narrower one has them along the bottom.
-- Add nothing to the film that runs on its own clock, such as a CSS animation. It would be on another frame in every render.
+On the page, scroll moves the clock. The curtain goes up by itself, so scroll starts at second 6.
 
 ## Levels of finish
 
-| `?finish=` | Who gets it                                          | What it adds                                                                                                           |
-| ---------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `plain`    | Integrated and unknown graphics chips, touch screens | Straight to the screen, one coat of lacquer, soft light worked out per corner instead of per pixel (`engine/plain.ts`) |
-| `lens`     | Dedicated cards, Apple silicon                       | Depth of field, bloom, vignette, grain, second coat                                                                    |
-| `film`     | Renders                                              | The same lens at full sampling and 4K paint                                                                            |
+| Level   | Who gets it                                          | What it adds                                                                                                           |
+| ------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `plain` | Integrated and unknown graphics chips, touch screens | Straight to the screen, one coat of lacquer, soft light worked out per corner instead of per pixel (`engine/plain.ts`) |
+| `lens`  | Dedicated cards, Apple silicon                       | Depth of field, bloom, vignette, grain, second coat                                                                    |
 
 The level is picked from the graphics card. `plain` starts with at most 1.5 million pixels, `lens` with 4.2 million. A slow machine then loses pixels before it loses frames. Text is always ordinary page text, so it stays sharp.
 
@@ -103,18 +87,18 @@ No WebGL, or a lost context: `<html data-stage="off">`, and everything with the 
 
 ## Colour
 
-| Token       | Hex     | Job                                                    |
-| ----------- | ------- | ------------------------------------------------------ |
-| `kajal`     | #1C1226 | Lamp black: text, outlines, header, dark controls      |
-| `whitewash` | #FFFEFB | Panels where people read and work                      |
-| `peacock`   | #0B5A63 | Set and board                                          |
-| `marigold`  | #F9AE1F | The pot, the main action, set and board                |
-| `rani`      | #C2185B | Set and board                                          |
-| `indigo`    | #25246E | Set and board                                          |
-| `leaf`      | #1C7440 | Paid; set and board                                    |
-| `vermilion` | #BC2F12 | Late, debt, errors. The set is a shade deeper, #B8330F |
-| `clay`      | #D9592B | Pot body, terracotta. Artwork only, never text         |
-| `sky`       | #BFE3E0 | Soft tint on whitewash                                 |
+| Token       | Hex     | Job                                                      |
+| ----------- | ------- | -------------------------------------------------------- |
+| `kajal`     | #1C1226 | Lamp black: text, header, cards with words, dark buttons |
+| `whitewash` | #FFFEFB | Panels where people read and work                        |
+| `peacock`   | #0B5A63 | Set                                                      |
+| `marigold`  | #F9AE1F | The pot, the main action, set                            |
+| `rani`      | #C2185B | Set                                                      |
+| `indigo`    | #25246E | Set                                                      |
+| `leaf`      | #1C7440 | Paid; set                                                |
+| `vermilion` | #BC2F12 | Late, debt, errors. The set is a shade deeper, #B8330F   |
+| `clay`      | #D9592B | Pot body, terracotta. Artwork only, never text           |
+| `sky`       | #BFE3E0 | Soft tint on whitewash                                   |
 
 `data-tone` defines `--ground`, `--ground-deep`, `--on-ground` and `--on-ground-soft`. Text on a ground always uses `text-on-ground` or `text-on-ground-soft`, never a grey. `src/components/stage/tones.ts` repeats the wall and floor colours for the 3D sets: change both together.
 
@@ -122,26 +106,25 @@ Status is never colour alone: always pair it with a word or an icon.
 
 ## Type
 
-- **Shrikhand** (`font-display`): wordmark, page titles, chapter titles. One weight, already italic: never set it bold or italic. Sentence case. Not below 1.5rem.
-- **Anek Latin** variable (`font-sans`): everything else. Subheads 650 to 750. Use `.num` for amounts, addresses and countdowns (tabular figures).
+- **Anek Latin** variable, everywhere. Titles 750, subheads 650 to 700, slightly tight. Use `.num` for amounts, addresses and countdowns (tabular figures).
+- **Shrikhand** only draws the name Rotera, as outlines (`src/components/world/glyphs.ts`): in the header through `Wordmark`, and in wood on the stage. The font itself is not loaded.
 - No eyebrow or kicker labels above headings. No uppercase tracked labels. No 01/02/03 unless the order carries meaning.
 
 ## Components
 
-- `.btn` with `.btn-pot` (main action, one per view), `.btn-kajal`, `.btn-line`, `.btn-danger`; `.btn-sm` for compact.
-- `.panel`: whitewash, 2px kajal outline, 20px radius. Never nest a panel in a panel; divide with `.rule`.
-- `.input`: form fields. `.tag` with `.tag-paid`, `.tag-wait`, `.tag-late`, `.tag-turn`. `.link`: inline links.
-- `Board` (`src/components/story/Board.tsx`): the painted signboard on two ropes. Titles and chapters only.
+- `.btn` with `.btn-pot` (main action, one per view), `.btn-kajal`, `.btn-line`, `.btn-ghost` (on dark), `.btn-danger`; `.btn-sm` for compact.
+- `.panel`: whitewash, 16px radius, one soft shadow, no outline. Never nest a panel in a panel; divide with `.rule`.
+- `.stats`: figures side by side. `.record`: tables. `.input`, `.choice`: form fields. `.notice`: errors. `.tag` with `.tag-paid`, `.tag-wait`, `.tag-late`, `.tag-turn`. `.link`: inline links.
+- `Dialog`: a native modal dialog. The page behind it does not scroll.
 - `.plaque`: the small dark label under the table. One short line.
-- The feedback button floats in the lower right corner, or the left when the words are on the right. On home it is there at the opening and in the finale, never over the story.
-- `PageScene` (`src/components/world/PageScene.tsx`): set, signboard, table side and footer border for every inner page.
+- `PageScene` (`src/components/world/PageScene.tsx`): set, title card and table side for every inner page.
 - `Roundtable`: the live table. Same props everywhere.
-- `--gutter`: the shared left and right edge of header, boards, sheets and footer.
+- `--gutter`: the shared left and right edge of header, cards, sheets and footer.
 
 ## Motion
 
 - One idea: things turn. Seat changes, lamps and coins are the only things that move on work screens.
-- Home is scroll-driven. Native scroll, never hijacked. The picture trails scroll a little; the plaque reads the second on screen (`cue.now`), not the one scrolled to.
+- Home is scroll-driven. Lenis smooths the wheel on top of native scroll (`SMOOTH` in `routes/__root.tsx`), so sticky, anchors and the keyboard work as usual. The picture trails scroll a little; the plaque reads the second on screen (`cue.now`), not the one scrolled to.
 - Camera moves are rows of numbers in `engine/score.ts`. The subject is fitted to the free box of the page, so a new shot works at any window shape.
 - `prefers-reduced-motion`: one still picture per chapter, no scrubbing, every word still readable.
 - Page elements animate transform and opacity only. Controls answer within 150 to 200ms.

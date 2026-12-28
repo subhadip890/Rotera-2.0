@@ -1,369 +1,113 @@
-# ROTera
+# Rotera
 
-> **On-chain rotating savings and credit associations (ROSCAs) powered natively by Stellar Soroban.**
+**Savings circles that run themselves, on Stellar.**
 
-ROTera is an on-chain rotating savings circle (ROSCA) platform built on Stellar Soroban. Members contribute a fixed XLM amount each cycle, and the smart contract strictly enforces membership, turn-based contributions, payout rotation, 10% collateral deposits, missed-payment debt recording, debt repayment, and deposit withdrawals without relying on a trusted human coordinator.
+A group pays in the same amount every week. Every week one of them takes the whole pot home. After everyone has had a turn, the circle is done. People call it a chit fund, susu, tanda, ajo or stokvel, and it normally depends on one organizer who holds the money and chases whoever is late.
 
----
+Rotera replaces the organizer with a Soroban contract. It holds the pot, fixes the order, records who paid and who owes, and pays out when the time is up. Circles save in **USDC** or XLM.
 
-## Quick Links
+![The opening of the site](docs/screenshots/full-orbit/home.jpg)
 
-- 🌐 **Live Production Application**: [https://rotera-seven.vercel.app/](https://rotera-seven.vercel.app/)
-- 📜 **Verified Stellar Testnet Contract**: [`CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ`](https://stellar.expert/explorer/testnet/contract/CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ)
-- 📂 **Full Green Belt Submission Dossier**: [`docs/GREEN_BELT_SUBMISSION.md`](./docs/GREEN_BELT_SUBMISSION.md)
-- 💻 **Public GitHub Repository**: [https://github.com/subhadip890/Rotera.git](https://github.com/subhadip890/Rotera.git)
-
----
-
-## Stellar Level 4 — Green Belt Submission Snapshot
-
-| Metric / Requirement | Verified Status | Reference |
-| :--- | :--- | :--- |
-| **Production Deployment** | Live on Vercel (Nitro SSR) | [rotera-seven.vercel.app](https://rotera-seven.vercel.app/) |
-| **Target Blockchain Network** | Stellar Testnet | RPC: `soroban-testnet.stellar.org` |
-| **Verified Smart Contract** | `CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ` | [Stellar Expert Explorer](https://stellar.expert/explorer/testnet/contract/CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ) |
-| **Contract Unit Test Suite** | 47 passed; 0 failed | Cargo test suite (`contracts/rosca`) |
-| **Commit History** | 41 meaningful commits | `main` branch |
-| **Unique Interacting Wallets** | 12 unique wallets | On-chain contract event logs |
-| **Verified Testnet Events** | 50 confirmed transactions | On-chain transaction records |
-| **Matched Feedback Testers** | 10 unique testers | 100% matched to on-chain activity |
-| **User Feedback Submissions** | 12 real submissions | Average rating: **4.92 / 5.0** |
-| **Mobile Responsiveness** | Verified (375px viewport) | Embedded responsive UI proof |
-| **Error Monitoring & Telemetry** | Sentry + PostHog integrated | Client telemetry guards |
-
----
-
-## Verified Level 4 Evidence
-
-| Requirement | Evidence Summary | Verification Source |
-| :--- | :--- | :--- |
-| **Production MVP** | Fully functional decentralized ROSCA dApp running on Stellar Testnet and live Vercel SSR | [Live App](https://rotera-seven.vercel.app/) |
-| **Stellar Testnet Contract** | Deployed contract managing circle state, escrowed deposits, and automated turn rotation | [`CDPLF2...Q7TJ`](https://stellar.expert/explorer/testnet/contract/CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ) |
-| **Stable Smart Contract** | 47 automated unit tests covering creation, joining, deadlines, debt, and payouts | `npm run test:contract` |
-| **Mobile Responsive UI** | Responsive roundtable SVG, mobile-first design, and touch controls on 375px viewports | [Mobile Screenshots](#mobile-experience) |
-| **10+ Real User Validation** | 12 unique transaction wallets and 10 matched feedback testers with confirmed activity | [User Validation](#real-user-validation) |
-| **Wallet Interaction Proof** | 50 real Stellar Testnet transactions logged on-chain across Circles #10–#16 | [Wallet Proof](#wallet-interaction-evidence) |
-| **Feedback Collection** | In-app feedback drawer with 12 real submissions (average rating 4.92 / 5.0) | [Feedback Proof](#user-feedback-evidence) |
-| **Public Repository** | Clean, structured, well-documented repository on GitHub | [GitHub Repo](https://github.com/subhadip890/Rotera.git) |
-| **15+ Meaningful Commits** | 41 clean engineering commits across contract, frontend, and telemetry | `git log` |
-| **Product UI Evidence** | High-fidelity screenshots of landing, creation, dashboard, and history views | [Product Preview](#product-preview) |
-| **Monitoring & Analytics** | Integrated Sentry error monitoring and PostHog product telemetry | `src/lib/sentry.ts`, `src/lib/posthog.ts` |
-
----
-
-## Product Preview
-
-<p align="center">
-  <img src="docs/screenshots/01-landing-desktop.png" width="48%" alt="Desktop Landing Page" />
-  <img src="docs/screenshots/02-create-circle.png" width="48%" alt="Create Circle Page" />
-</p>
-<p align="center">
-  <img src="docs/screenshots/04-circle-dashboard.png" width="48%" alt="My Circles Page" />
-  <img src="docs/screenshots/05-history.png" width="48%" alt="History Page" />
-</p>
-
-### Mobile Experience
-
-<p align="center">
-  <img src="docs/screenshots/06-mobile-landing.png" width="280" alt="Mobile Landing View" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/screenshots/07-mobile-circle.png" width="280" alt="Mobile Circle Dashboard" />
-</p>
-
----
-
-## Real User Validation
-
-Rotera was validated through real on-chain testing and user feedback on Stellar Testnet:
-- **12 Unique Interacting Wallets**: Generated 50 on-chain lifecycle events across Circles #10, #11, #12, #13, #14, #15, and #16.
-- **10 Matched Feedback Testers**: 10 feedback submitters matched directly to wallets with verified Testnet activity.
-- **12 Real Feedback Submissions**: 11 ratings of 5★ and 1 rating of 4★ (Average: **4.92 / 5.0**).
-
-### Wallet Interaction Evidence
-
-<p align="center">
-  <img src="docs/evidence/supabase-wallet-interactions.png" width="95%" alt="Supabase Wallet Interactions Evidence" />
-</p>
-<p align="center"><em>Contract-scoped audit records showing Stellar Testnet lifecycle events, wallet addresses, transaction hashes, amounts, and timestamps.</em></p>
-
-> 📊 **Verify the raw data yourself**: [`supabase_circle_events_export.csv`](https://github.com/subhadip890/Rotera/blob/main/docs/evidence/supabase_circle_events_export.csv) — GitHub renders this as a searchable spreadsheet table (50 rows, 12 unique wallets, all event types, amounts, and tx hashes).
-
-### Matched Tester Evidence
-
-| Tester | Wallet Address | Verified Activity | Representative Transaction Hash | Rating |
-| :---: | :--- | :--- | :--- | :---: |
-| **T01** | `GDP63T...CJGT` | Contribution, Circle Joined | [`9c40d253...adecf4`](https://stellar.expert/explorer/testnet/tx/9c40d253df47bc42219de9b5891d7850d00bfdd91ae6c112981eba0af1adecf4) | ★★★★★ |
-| **T02** | `GDY53T...DS4W` | Contribution, Circle Joined, Circle Created | [`94242a1b...c7107e`](https://stellar.expert/explorer/testnet/tx/94242a1bff4c0014438a087ef1bbf3de63f9ae9608376ba3978a562014c7107e) | ★★★★★ |
-| **T03** | `GBGHHI...UUIL` | Contribution, Circle Joined | [`a9f96e56...5207fb`](https://stellar.expert/explorer/testnet/tx/a9f96e56c55c173acf65ed917f85e7438d117a4cbd78e55e9976fbf40f5207fb) | ★★★★★ |
-| **T04** | `GBFKSH...5C6N` | Contribution, Circle Joined, Circle Created | [`045aadce...949738`](https://stellar.expert/explorer/testnet/tx/045aadcec959069d3773ee42749a8c1058906346ca940eb5da3dd2656b949738) | ★★★★★ |
-| **T05** | `GAKH2Q...AZ2F` | Contribution, Circle Joined | [`5d609cdf...93d3a6`](https://stellar.expert/explorer/testnet/tx/5d609cdf67766ef19dcc845de0413221f528c4568882085213ba9a1d7493d3a6) | ★★★★★ |
-| **T06** | `GBJ5U4...BE5I` | Contribution, Circle Joined | [`c0dee14d...06fdc9`](https://stellar.expert/explorer/testnet/tx/c0dee14d5646bde2b2f963ebdf7b4c4a6867707aa311c64386ff026bc206fdc9) | ★★★★★ |
-| **T07** | `GDDUCJ...HLII` | Contribution, Debt Repaid, Circle Joined | [`74bfe58f...54f4d2`](https://stellar.expert/explorer/testnet/tx/74bfe58fcba3f58a1339acc8e00996d651e297910a9bca854e38f81dae54f4d2) | ★★★★☆ |
-| **T08** | `GCK62T...XPPJ` | Contribution, Circle Joined | [`db49b5be...36284f`](https://stellar.expert/explorer/testnet/tx/db49b5bef1889168a9a142fb8f92a9537a7d917382de2ca15fdf36aad636284f) | ★★★★★ |
-| **T09** | `GAMX7A...5QCM` | Contribution, Circle Joined, Circle Created, Cycle Closed | [`63b557ab...c3379d`](https://stellar.expert/explorer/testnet/tx/63b557abb7c887102d786d1ebfadf6d470e3a5034aa7f1f929dd67be16c3379d) | ★★★★★ |
-| **T10** | `GCC2KQ...DPL5` | Contribution, Circle Joined, Debt Repaid | [`0e1498d7...248392`](https://stellar.expert/explorer/testnet/tx/0e1498d72f0a893e05a030fa63225096f98ecfd65d94e4f56a79bbb7d8248392) | ★★★★★ |
-
-### User Feedback Evidence
-
-<p align="center">
-  <img src="docs/evidence/supabase-feedback-real-users.png" width="95%" alt="Supabase Real User Feedback Submissions" />
-</p>
-
-> 📊 **Verify the raw data yourself**: [`supabase_feedback_export.csv`](https://github.com/subhadip890/Rotera/blob/main/docs/evidence/supabase_feedback_export.csv) — GitHub renders this as a spreadsheet table (12 submissions, wallet addresses, ratings, and full comment text).
-
-#### What Testers Liked
-- **Transparent Payout Sequence**: Clear visualization of whose turn is active and how the pot rotates.
-- **Frictionless Onboarding**: Single-click shareable invite links (`/join/:circleId`) for easy circle participation.
-- **Transparent Debt & Defaults**: Clear on-chain debt indicators when payments are missed, eliminating hidden shortfalls.
-
-#### Improvements Implemented from Feedback
-- **Mobile Screen Optimization**: Applied address truncation (`truncateAddr`) across all roundtable seat pills to prevent screen crowding.
-- **Active Debt Repayment**: Enabled `repay_debt` directly during Active status so debtors can settle without waiting for circle completion.
-- **Enhanced Confirmation Alerts**: Added clear payout toast notifications and explicit transaction hash explorer links.
-
----
-
-## On-Chain Verification
-
-Representative on-chain transactions confirmed on Stellar Testnet contract `CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ`:
-
-| Action | Circle | Transaction Hash | Explorer Link |
-| :--- | :---: | :--- | :--- |
-| **Create Circle** | #16 | `c2632634dd5d...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/c2632634dd5d70322b7cff5cd86985f121c68f0dd823860a65d0d03a6176ba1c) |
-| **Join Circle & Deposit** | #16 | `feb2a912d6ab...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/feb2a912d6abd8d6417ad4cc03fc999fc8522602f0e728b2457a1a6ab65f30dd) |
-| **Contribute XLM (50 XLM)** | #16 | `9c40d253df47...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/9c40d253df47bc42219de9b5891d7850d00bfdd91ae6c112981eba0af1adecf4) |
-| **Close Cycle & Release Payout** | #12 | `fb774a7c0f10...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/fb774a7c0f108def25d10f124346adb644c01e7618b8a2755cfb1ea30d061d38) |
-| **Repay Debt (200 XLM)** | #12 | `7b2d320d3697...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/7b2d320d369777cf8fd2ee354994d7a16240c463be88d0fa807cba4e9af1e01a) |
-| **Repay Debt (55 XLM)** | #10 | `04eb1c1586c0...` | [View on Stellar Expert](https://stellar.expert/explorer/testnet/tx/04eb1c1586c0189b47b895b014cba6d8cb0fc1ddf38858147ccc9906fc045691) |
-
-*For the complete audit log of all 50 on-chain events, see [`docs/GREEN_BELT_SUBMISSION.md`](./docs/GREEN_BELT_SUBMISSION.md).*
-
----
-
-## Architecture at a Glance
-
-| Layer | Technology | Responsibility |
-| :--- | :--- | :--- |
-| **Frontend** | React 19 / TanStack Start / TypeScript / Tailwind | Responsive user interface, roundtable visualization, and state management |
-| **Wallet** | Freighter API (`@stellar/freighter-api`) | Cryptographic user authentication and transaction signing |
-| **Blockchain** | Stellar Testnet | Settlement network and ledger consensus |
-| **Smart Contract** | Rust / Soroban SDK | **Authoritative source of truth** for all circle configuration, balances, debt, and payouts |
-| **Audit & Feedback** | Supabase (PostgreSQL) | Supplemental event audit logs and user feedback collection |
-| **Analytics** | PostHog | Privacy-preserving product event telemetry |
-| **Monitoring** | Sentry | Production runtime error monitoring |
-| **Deployment** | Vercel (Nitro Node SSR) | Production web hosting (`rotera-seven.vercel.app`) |
-
-> **Authoritative State Note**: The Stellar Soroban smart contract is the sole authoritative source of truth for all circle state, member balances, and payouts. Supabase is used strictly for supplemental product history and user feedback.
-
----
-
-## Monitoring & Analytics Integration
-
-### Error Monitoring — Sentry (`src/lib/sentry.ts`)
-
-Sentry is integrated via `@sentry/react` with browser tracing and session replay. It filters benign user cancellations (wallet rejections, modal dismissals) and captures all unhandled contract and RPC errors:
-
-```typescript
-Sentry.init({
-  dsn: SENTRY_DSN,
-  integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
-  tracesSampleRate: 1.0,
-  replaysOnErrorSampleRate: 1.0,
-});
-```
-
-### Product Analytics — PostHog (`src/lib/posthog.ts`)
-
-PostHog tracks key lifecycle events with a validated key guard that prevents fake/placeholder keys from making network requests:
-
-```typescript
-// Events tracked across the full ROSCA lifecycle:
-trackEvent('wallet_connected')
-trackEvent('circle_created')
-trackEvent('circle_joined')
-trackEvent('contribution_confirmed')
-trackEvent('cycle_closed')
-trackEvent('debt_repaid')
-trackEvent('feedback_submitted')
-```
-
-Both integrations are configured via environment variables (`VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`) and are safely no-ops when keys are absent, preventing false telemetry in development.
-
----
-
-## Problem & Solution
-
-### Problem
-Informal rotating savings groups pool billions of dollars worldwide (chit funds, susu, tanda, stokvel, ajo) to access lump-sum capital without banks. However, traditional ROSCAs suffer from severe failure modes:
-- **Organizer Risk**: Human organizers can mismanage, miscalculate, or abscond with group funds.
-- **Default Risk**: Members who receive early payouts often ghost later rounds, leaving others at a loss.
-- **Coordination Disputes**: Manual tracking across messaging apps leads to disputes over who paid and who is late.
-
-### Solution
-- **Contract-Enforced Accounting & Permissionless Payout Execution**: Smart contracts tally all payments and enforce turn rotation on-chain. Once a deadline passes, `close_cycle` is permissionless — callable by any participant or keeper.
-- **10% Collateral Holdback**: Every member locks a 10% entry deposit that remains locked in the contract until the entire rotation finishes and the member's outstanding debt is zero.
-- **On-Chain Debt Tracking**: Missed contributions are recorded as explicit on-chain debt, reducing payout shortfalls transparently and enabling members to repay their balance anytime via `repay_debt()`.
-- **Non-Custodial Self-Sovereignty**: Users authenticate exclusively via their Freighter wallet; Rotera never takes custody of user keys or funds.
-
----
-
-## User Flow
-
-```mermaid
-flowchart LR
-    A[Create Circle] --> B[Invite Members]
-    B --> C[Join & Deposit]
-    C --> D[Contribute XLM]
-    D --> E[Close Cycle]
-    E --> F[Payout Released]
-    F --> G[History & Repay Debt]
-```
-
-1. **Create**: Organizer sets contribution amount, member count (3–12), payout ordering (join order or random), and cadence.
-2. **Invite & Join**: Members open the shareable invite link (`/join/:circleId`), connect Freighter, and lock the 10% entry deposit.
-3. **Contribute**: Once all seats are filled, the circle activates. Members deposit their share before each cycle deadline.
-4. **Close Cycle (Keeper)**: When the deadline passes, `close_cycle` is called. The smart contract tallies payments, calculates shortfalls, transfers the pot to the recipient, and advances the cycle index.
-5. **Missed Payment & Debt**: If a member misses a cycle, the contract records the shortfall as on-chain debt. The member can clear their balance anytime via `repay_debt()`.
-6. **Completion & Deposit Return**: After a full rotation finishes and all debts are cleared, members withdraw their original 10% security deposit via `withdraw_deposit()`.
-
----
-
-## Smart Contract Functions
-
-The core ROSCA logic is implemented in Rust (`contracts/rosca/src/lib.rs`) on Stellar Soroban:
-
-| Function | Access | Description |
-|---|---|---|
-| `create_circle` | Organizer | Creates a savings circle with contribution amount, member limit, and cadence. |
-| `create_circle_with_duration` | Organizer | Creates a circle with an explicit `cycle_duration_seconds: u64` parameter. |
-| `join_circle` | Member | Locks the 10% security deposit and adds the member to the circle. |
-| `contribute` | Member | Deposits the member's cycle contribution before the deadline. |
-| `close_cycle` | Permissionless | Evaluates contributions, records missed payments as debt, pays recipient, and advances cycle. |
-| `repay_debt` | Member | Settles outstanding debt from previously missed contributions. |
-| `withdraw_deposit` | Member | Releases the 10% security deposit once the circle is completed and all debts are zero. |
-| `get_circle` | Public | Returns complete circle configuration, members, and cycle histories. |
-| `get_member_circles` | Public | Returns a list of circle IDs associated with a specific wallet address. |
-| `get_status` | Public | Returns lifecycle status (`Filling`, `Active`, `Completed`). |
-
----
-
-## Stellar Testnet Contracts
-
-### Current Verified Testnet Contract — Green Belt Submission
-- **Network**: Stellar Testnet
-- **Contract ID**: `CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ`
-- **RPC Endpoint**: `https://soroban-testnet.stellar.org`
-- **Network Passphrase**: `Test SDF Network ; September 2015`
-- **Native XLM Token Contract**: `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`
-- **Stellar Expert Explorer**: [View Verified Contract on Stellar Expert](https://stellar.expert/explorer/testnet/contract/CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ)
-- **Features Verified**: Full ROSCA lifecycle, contract-enforced payouts, debt creation, partial & full `repay_debt`, zero-debt resolution, and collateral security deposits.
-
-### Legacy Contract (Historical Development)
-- **Contract ID**: `CAY3GCWDFCXPU6JEIJAECX5UXWKXSKO5WTAV3QUFXFXRV4USNQ2FKLO4`
-- **Note**: Circles created on the legacy contract remain archived on-chain for historical evidence and are not migrated. All active application workflows query the current verified contract.
-
----
-
-## Accelerated Testnet Mode & Production Timing
-
-### Accelerated Testnet Cadences
-When `VITE_ENABLE_TEST_CYCLES=true`:
-- `10` = **10 seconds**
-- `30` = **30 seconds**
-- `60` = **60 seconds**
-- `300` = **5 minutes** (300 seconds)
-
-### Production Timing Architecture
-For production/mainnet deployments, Rotera uses `create_circle_with_duration` with explicit seconds:
-- **Weekly**: `604,800` seconds (7 days)
-- **Bi-weekly**: `1,209,600` seconds (14 days)
-- **Monthly**: `2,592,000` seconds (30 days)
-
----
-
-## Supabase Audit Log & Schema Scoping
-
-In addition to user feedback, Supabase stores supplemental audit event logs scoped by `(contract_id, circle_id)`:
-
-```sql
-create table if not exists circle_events (
-  id bigint generated by default as identity primary key,
-  contract_id text,
-  circle_id text not null,
-  event_type text not null,
-  wallet_address text,
-  amount_xlm numeric,
-  tx_hash text,
-  details jsonb default '{}'::jsonb,
-  created_at timestamptz default now()
-);
-
--- Index for performant contract_id + circle_id lookup:
-create index if not exists idx_circle_events_contract_circle
-on circle_events (contract_id, circle_id);
-```
-
----
-
-## Local Development & Testing
-
-### Prerequisites
-- Node.js (v18+) or Bun
-- Rust toolchain (`rustup`) + `wasm32-unknown-unknown` target
-- Freighter Browser Wallet Extension ([freighter.app](https://www.freighter.app/))
-
-### Installation & Setup
+## Try it
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/subhadip890/Rotera.git
-cd Rotera
-
-# 2. Install dependencies
-npm install
-
-# 3. Configure environment variables
-cp .env.example .env
-
-# 4. Start local development server
+git clone https://github.com/subhadip890/Rotera-2.0.git
+cd Rotera-2.0
+npm ci
 npm run dev
 ```
 
-### Verification Commands
+Open http://localhost:5173. You need Node 22 or newer and nothing else: without a `.env` file the app talks to the live contract on Stellar testnet.
+
+- **Without a wallet:** scroll the home page, then open [`/circle?circleId=22`](http://localhost:5173/circle?circleId=22) and **Record** for a finished circle, read live from the chain.
+- **With a wallet:** switch it to testnet and press **Start a circle**. A new wallet gets test XLM by itself, and the app swaps some of it for USDC where you need it. Choose "Every minute" to see a whole rotation in a few minutes. A circle needs at least three wallets.
+
+## Who it is for
+
+Families, friends and coworkers who already save this way, often across borders, and trust each other but not a spreadsheet and a shared bank account. They keep their circle. What changes is that nobody has to hold the money, nobody can change the order, and everybody sees the same record.
+
+## How a circle works
+
+1. **Start.** Name, amount, USDC or XLM, weekly, every two weeks or monthly, 3 to 12 seats, and the payout order: order of joining, or shuffled by the contract.
+2. **Join.** Open the invite link, read the terms, take a seat. Each seat locks a deposit of a tenth of a share.
+3. **Pay.** The circle starts by itself when the last seat is taken. Everyone pays before the cutoff.
+4. **Take your turn.** After the cutoff anyone, member or not, can send the payout. The pot goes to the seat whose turn it is.
+5. **Miss one?** The pot still goes out, smaller. The contract records the debt and keeps the deposit until it is repaid.
+6. **Finish.** After the last payout everyone who owes nothing takes the deposit back.
+
+| Join, with the swap to USDC                        | A cycle in progress                                    | The record                                             |
+| -------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| ![Join page](docs/screenshots/full-orbit/join.jpg) | ![Circle page](docs/screenshots/full-orbit/circle.jpg) | ![Record page](docs/screenshots/full-orbit/record.jpg) |
+
+## Proof on testnet
+
+Contract: [`CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ`](https://stellar.expert/explorer/testnet/contract/CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ)
+
+Circle #22 is a complete USDC circle, run through this interface on 28 December 2026. The three wallets are our own test wallets, signed for by a script that stood in for the wallet extension. One of them misses the second cycle on purpose.
+
+| Step                                     | Transaction                                                                                                                |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Start the circle                         | [`4b8810bb…`](https://stellar.expert/explorer/testnet/tx/4b8810bbb0c437f435116853ae4c9b83b62d9e35a2b68ea096fb31c5b0fbbd42) |
+| Swap XLM for USDC, trustline included    | [`6faaf185…`](https://stellar.expert/explorer/testnet/tx/6faaf185d6ba9f6ae3418830146511c238796fd6ece20f81ed6871561265ec05) |
+| Take a seat                              | [`ce55a0e7…`](https://stellar.expert/explorer/testnet/tx/ce55a0e7f91a2debc835471dbfc8b6c69107e4705789d449d33192aa00d07dc6) |
+| Pay a share                              | [`f6706ceb…`](https://stellar.expert/explorer/testnet/tx/f6706cebeae9298a62d2a2c04a4cd787364a7a78f40a35ce20d32aeb60ec7152) |
+| First payout, 6 USDC                     | [`9ea9e181…`](https://stellar.expert/explorer/testnet/tx/9ea9e1818406755f9a90cea76c411f9c72a5d3e6200658691764084bdcc62d4e) |
+| Second payout, 4 USDC, one share missing | [`fdce05b7…`](https://stellar.expert/explorer/testnet/tx/fdce05b79dc2f6cd85549c3e6fbb0f0f4d7a8958eca346131167d20038e530df) |
+| Repay the debt                           | [`a69a6d67…`](https://stellar.expert/explorer/testnet/tx/a69a6d67de833d04f75844c2fe6a85be293ac71a901e64f21a6e198f65d48c4a) |
+| Third payout, 6 USDC                     | [`07bf2a79…`](https://stellar.expert/explorer/testnet/tx/07bf2a796de5de7bf4793613cdd4db8ba502ca214dccf8c33e91587329f16c8c) |
+| Take the deposit back                    | [`b05b3a1d…`](https://stellar.expert/explorer/testnet/tx/b05b3a1dd8739bc88ef4a0a663dc65140c887e5e0264613b001ada376bdafa61) |
+
+## What is new for Stellar Hacks: Full Orbit
+
+Rotera existed before this hackathon. The contract and a first interface are from August 2026 (see [`docs/GREEN_BELT_SUBMISSION.md`](docs/GREEN_BELT_SUBMISSION.md) for that version and its user tests). The contract has not changed since. Built inside the hackathon window, on 26 to 28 December 2026:
+
+- **USDC circles.** The contract always took a token, but the app only offered XLM. Now people save in dollars.
+- **XLM to USDC in place.** Short of USDC? One signature opens the trustline and buys the exact amount on Stellar's exchange, on the page where you pay.
+- **Your own wallet.** Varial (formerly Freighter), MetaMask, xBull, Albedo, Hana and Rabet, through Stellar Wallets Kit. Before, it was Freighter only.
+- **Real schedules.** Weekly, every two weeks and monthly work on the live contract. The old app only offered test cycles of seconds.
+- **Payments that don't collide.** When members paid in the same ledger, the later ones ran out of resources. Transactions now leave room for that.
+- **A new interface.** Every circle is a table in a 3D toy theatre. Lamps light up as people pay, the pot moves to whoever's turn it is, and the home page tells the whole idea as one scroll. It falls back to drawings without WebGL and to stills with reduced motion.
+
+## What is under it
+
+| Part         | Built with                                                                 |
+| ------------ | -------------------------------------------------------------------------- |
+| Contract     | Rust, Soroban SDK, 47 tests (`contracts/rosca`)                            |
+| Chain access | `@stellar/stellar-sdk`: simulate, sign, send, wait (`src/lib/soroban.ts`)  |
+| Swap         | Classic `pathPaymentStrictReceive` with `changeTrust` (`src/lib/funds.ts`) |
+| Wallets      | `@creit.tech/stellar-wallets-kit` (`src/lib/wallet.ts`)                    |
+| App          | TanStack Start with SSR, React 19, Tailwind 4                              |
+| Stage        | three.js, one canvas behind every page ([`DESIGN.md`](DESIGN.md))          |
+| Scrolling    | Lenis on top of native scroll                                              |
+
+The chain is the only source of truth: every circle on screen is read from the contract. Contract functions are listed in [`contracts/README.md`](contracts/README.md).
+
+## Checks
 
 ```bash
-# Full verification suite (typecheck + lint + build + contract tests)
-npm run verify
-
-# Individual checks
-npm run typecheck       # TypeScript check (tsc --noEmit)
-npm run lint            # ESLint check
-npm run build           # Vite production build
-npm run test:contract   # Cargo unit tests for Soroban contract (47 tests)
+npm run verify         # typecheck, lint, build, contract tests
+npm run test:contract  # only the contract, needs Rust
 ```
 
-**Test Results**: `47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
+To deploy your own contract, run `./contracts/deploy.sh` with the Stellar CLI. To host the app, import the repository in Vercel. It needs no settings.
 
----
+## Optional settings
 
-## Environment Variables
+All of these can be left out. Set them in `.env` or at your host.
 
-| Variable | Description |
-|---|---|
-| `VITE_SOROBAN_CONTRACT_ID` | Deployed Stellar Soroban ROSCA contract ID |
-| `VITE_SOROBAN_RPC_URL` | Soroban RPC endpoint (`https://soroban-testnet.stellar.org`) |
-| `VITE_SOROBAN_NETWORK_PASSPHRASE` | Network passphrase (`Test SDF Network ; September 2015`) |
-| `VITE_ENABLE_TEST_CYCLES` | Set to `"true"` to enable accelerated testnet cycle options |
-| `VITE_SUPABASE_URL` | Supabase project URL for feedback and audit event logging |
-| `VITE_SUPABASE_ANON_KEY` | Supabase public anonymous key |
-| `VITE_POSTHOG_KEY` | PostHog API project key for analytics |
-| `VITE_POSTHOG_HOST` | PostHog ingest host URL |
-| `VITE_SENTRY_DSN` | Sentry DSN endpoint for error monitoring |
+| Variable                                                                      | What for                                                                                                                    |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SOROBAN_CONTRACT_ID`                                                    | Your own deployment of the contract                                                                                         |
+| `VITE_SOROBAN_RPC_URL`, `VITE_HORIZON_URL`, `VITE_SOROBAN_NETWORK_PASSPHRASE` | Other endpoints                                                                                                             |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`                                 | Feedback form, a list of transactions on the record page, instant updates. Tables: [`docs/supabase.sql`](docs/supabase.sql) |
+| `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`                                       | Product analytics                                                                                                           |
+| `VITE_SENTRY_DSN`                                                             | Error reports                                                                                                               |
 
----
+## What it does not do yet
 
-## Full Submission Evidence
-
-For the complete Green Belt Level 4 submission package — including full contract source breakdown, complete 50-transaction audit log, detailed user feedback transcripts, and requirement mapping — please see:
-
-👉 **[`docs/GREEN_BELT_SUBMISSION.md`](./docs/GREEN_BELT_SUBMISSION.md)**
+- **Testnet only.** The contract has had no outside audit. Don't use it with real money.
+- **The deposit covers a tenth of a share.** Somebody who takes an early pot can still walk away owing more than that. Rotera records the debt for everyone to see; it can't collect it. Circles are for people who know each other.
+- **Nobody presses the button for you.** A contract can't wake itself up. After the cutoff somebody has to send the payout. Any wallet can.
+- **The shuffle is fair enough, not perfect.** It is drawn from the ledger's time and number when the last seat is taken, so a determined last member could time it. Use the order of joining if that matters.
+- **Not every wallet has been tried.** The run above used a stand-in for the Varial extension. The other wallets go through the same kit, but we have not clicked through each of them.
+- **The swap depends on who is selling.** If nobody on testnet sells enough USDC, the app sends you to Circle's faucet.

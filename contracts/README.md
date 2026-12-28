@@ -49,6 +49,6 @@ cargo test
 
 ## Architecture Decision: Permissionless Keeper
 
-Soroban contracts cannot self-trigger. The `close_cycle` function is designed so that **any account** can call it once the cycle deadline has passed. The frontend polls for deadline expiry and calls `close_cycle` automatically, or a lightweight cron (Vercel scheduled function) serves as a fallback keeper.
+Soroban contracts cannot self-trigger. The `close_cycle` function is designed so that **any account** can call it once the cycle deadline has passed. The app shows everybody who opens the circle a button to send the payout, member or not. There is no automatic keeper yet.
 
-This is a deliberate trade-off: it means cycles don't close the instant the deadline passes, but within seconds/minutes depending on the caller. The contract validates that the deadline has actually passed before executing. If zero contributions were made in a cycle, the contract extends the deadline and retries the cycle without burning the recipient's payout turn.
+This is a deliberate trade-off: a cycle stays open until somebody sends the payout. The contract validates that the deadline has actually passed before executing. If zero contributions were made in a cycle, the contract extends the deadline and retries the cycle without burning the recipient's payout turn.
