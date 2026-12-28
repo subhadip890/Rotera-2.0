@@ -1,13 +1,19 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* The plain letters come last: the space is in both files, and the last one wins. */
+@import "@fontsource/shrikhand/latin-ext-400.css";
+@import "@fontsource/shrikhand/latin-400.css";
+@import "@fontsource-variable/anek-latin/wght.css";
+@import "./components/world/scene.css";
+@import "./components/story/story.css";
+@import "./components/stage/film/film.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Rotera design tokens.
- * ink / verdigris / brass / parchment / chalk / rust-signal.
- * Brass is the accent and is spent only on payout moments and primary CTAs.
+ * Rotera design tokens. See DESIGN.md for what each colour is for.
+ * Pages pick a ground with data-tone; text on it uses on-ground / on-ground-soft.
  */
 
 @theme inline {
@@ -19,16 +25,24 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Shrikhand", "Rockwell", Georgia, serif;
+  --font-sans: "Anek Latin Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: var(--ink);
-  --color-verdigris: var(--verdigris);
-  --color-brass: var(--brass);
-  --color-parchment: var(--parchment);
-  --color-chalk: var(--chalk);
-  --color-rust: var(--rust-signal);
+  --color-kajal: var(--kajal);
+  --color-whitewash: var(--whitewash);
+  --color-peacock: var(--peacock);
+  --color-marigold: var(--marigold);
+  --color-rani: var(--rani);
+  --color-indigo: var(--indigo);
+  --color-leaf: var(--leaf);
+  --color-vermilion: var(--vermilion);
+  --color-clay: var(--clay);
+  --color-sky: var(--sky);
+
+  --color-ground: var(--ground);
+  --color-ground-deep: var(--ground-deep);
+  --color-on-ground: var(--on-ground);
+  --color-on-ground-soft: var(--on-ground-soft);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -53,34 +67,96 @@
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --ink: #14213d;
-  --verdigris: #2f6e62;
-  --brass: #c9973c;
-  --parchment: #eae3cf;
-  --chalk: #faf8f3;
-  --rust-signal: #b4553b;
+  --kajal: #1c1226;
+  --whitewash: #fffefb;
+  --peacock: #0b5a63;
+  --marigold: #f9ae1f;
+  --rani: #c2185b;
+  --indigo: #25246e;
+  --leaf: #1c7440;
+  --vermilion: #bc2f12;
+  --clay: #d9592b;
+  --sky: #bfe3e0;
 
-  --background: var(--parchment);
-  --foreground: var(--ink);
-  --card: var(--chalk);
-  --card-foreground: var(--ink);
-  --popover: var(--chalk);
-  --popover-foreground: var(--ink);
-  --primary: var(--ink);
-  --primary-foreground: var(--chalk);
-  --secondary: #ded6be;
-  --secondary-foreground: var(--ink);
-  --muted: #e2dbc4;
-  --muted-foreground: #4d5670;
-  --accent: var(--verdigris);
-  --accent-foreground: var(--chalk);
-  --destructive: var(--rust-signal);
-  --destructive-foreground: var(--chalk);
-  --border: #d3caae;
-  --input: #cfc5a7;
-  --ring: var(--verdigris);
+  --background: var(--whitewash);
+  --foreground: var(--kajal);
+  --card: var(--whitewash);
+  --card-foreground: var(--kajal);
+  --popover: var(--whitewash);
+  --popover-foreground: var(--kajal);
+  --primary: var(--kajal);
+  --primary-foreground: var(--whitewash);
+  --secondary: #e3f1ef;
+  --secondary-foreground: var(--kajal);
+  --muted: #e9f1f0;
+  --muted-foreground: #574c66;
+  --accent: var(--sky);
+  --accent-foreground: var(--kajal);
+  --destructive: var(--vermilion);
+  --destructive-foreground: var(--whitewash);
+  --border: #d5cfdc;
+  --input: #8b8197;
+  --ring: var(--rani);
+}
+
+:root,
+[data-tone="peacock"] {
+  --ground: #0b5a63;
+  --ground-deep: #07434a;
+  --on-ground: #ffffff;
+  --on-ground-soft: #d3eceb;
+  --focus: var(--marigold);
+}
+
+[data-tone="marigold"] {
+  --ground: #f9ae1f;
+  --ground-deep: #e8930a;
+  --on-ground: #1c1226;
+  --on-ground-soft: #45290a;
+  --focus: var(--kajal);
+}
+
+[data-tone="rani"] {
+  --ground: #c2185b;
+  --ground-deep: #9b0f46;
+  --on-ground: #ffffff;
+  --on-ground-soft: #ffe3ee;
+  --focus: var(--marigold);
+}
+
+[data-tone="indigo"] {
+  --ground: #25246e;
+  --ground-deep: #191850;
+  --on-ground: #ffffff;
+  --on-ground-soft: #d9d8f8;
+  --focus: var(--marigold);
+}
+
+[data-tone="leaf"] {
+  --ground: #1c7440;
+  --ground-deep: #125a2f;
+  --on-ground: #ffffff;
+  --on-ground-soft: #dcf5e4;
+  --focus: var(--marigold);
+}
+
+[data-tone="vermilion"] {
+  --ground: #b8330f;
+  --ground-deep: #8f240a;
+  --on-ground: #ffffff;
+  --on-ground-soft: #ffe6dd;
+  --focus: var(--marigold);
+}
+
+/* The front of the stage and the film: never a set, so not one of the six. */
+[data-tone="kajal"] {
+  --ground: #1c1226;
+  --ground-deep: #120a1a;
+  --on-ground: #fffefb;
+  --on-ground-soft: #ddd5e6;
+  --focus: var(--marigold);
 }
 
 @layer base {
@@ -88,67 +164,219 @@
     border-color: var(--color-border);
   }
 
+  html {
+    scrollbar-color: var(--kajal) var(--sky);
+  }
+
   body {
-    background-color: var(--color-background);
+    background-color: var(--peacock);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
   h2,
   h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  h1 {
     font-family: var(--font-display);
-    font-optical-sizing: auto;
-    letter-spacing: -0.01em;
+    font-weight: 400;
+    line-height: 1.05;
+  }
+
+  ::selection {
+    background-color: var(--marigold);
+    color: var(--kajal);
   }
 
   :focus-visible {
-    outline: 2px solid var(--verdigris);
-    outline-offset: 2px;
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding: 0.65rem 1.5rem;
+    border: 2px solid var(--kajal);
+    border-radius: 999px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    text-wrap: balance;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .btn-sm {
+    min-height: 2.75rem;
+    padding: 0.4rem 1.1rem;
+    font-size: 0.9375rem;
+  }
+
+  .btn-pot {
+    background-color: var(--marigold);
+    color: var(--kajal);
+  }
+
+  .btn-kajal {
+    background-color: var(--kajal);
+    color: var(--whitewash);
+  }
+
+  .btn-line {
+    background-color: var(--whitewash);
+    color: var(--kajal);
+  }
+
+  .btn-danger {
+    background-color: var(--vermilion);
+    border-color: var(--vermilion);
+    color: var(--whitewash);
+  }
+
+  @media (hover: hover) {
+    .btn-pot:hover:not(:disabled) {
+      background-color: #ffc44d;
+    }
+
+    .btn-kajal:hover:not(:disabled) {
+      background-color: #3a2a4c;
+    }
+
+    .btn-line:hover:not(:disabled) {
+      background-color: var(--sky);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: #9c2409;
+    }
+  }
+
+  /* On a marigold ground the main action flips to lamp black so it still leads. */
+  [data-tone="marigold"] .btn-pot.on-ground {
+    background-color: var(--kajal);
+    color: var(--whitewash);
+  }
+
+  .panel {
+    --focus: var(--rani);
+    border: 2px solid var(--kajal);
+    border-radius: 1.25rem;
+    background-color: var(--whitewash);
+    color: var(--kajal);
+  }
+
+  .rule {
+    border-top: 1.5px solid var(--border);
+  }
+
+  .input {
+    width: 100%;
+    min-height: 3rem;
+    border: 2px solid var(--input);
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    padding: 0.5rem 0.875rem;
+    color: var(--kajal);
+    transition: border-color 160ms ease;
+  }
+
+  .input:hover,
+  .input:focus {
+    border-color: var(--kajal);
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.15rem 0.7rem;
+    font-size: 0.875rem;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .tag-paid {
+    background-color: #d8f0df;
+    color: #125a2f;
+  }
+
+  .tag-wait {
+    background-color: #ebe7ef;
+    color: #4a3f59;
+  }
+
+  .tag-late {
+    background-color: #fde0d8;
+    color: #96230b;
+  }
+
+  .tag-turn {
+    background-color: var(--marigold);
+    color: var(--kajal);
+  }
+
+  .link {
+    color: inherit;
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.25em;
+    transition: text-decoration-color 160ms ease;
+  }
+
+  @media (hover: hover) {
+    .link:hover {
+      text-decoration-color: var(--marigold);
+    }
+  }
+
+  /* Holds the place of a panel. Solid all the way through: the stage is behind it. */
+  .skeleton {
+    background-color: var(--ground-deep);
+    animation: skeleton 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton {
+  50% {
+    background-color: color-mix(in oklab, var(--ground-deep) 55%, var(--ground));
   }
 }
 
 @utility num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-
-@utility input {
-  width: 100%;
-  min-height: 2.75rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--input);
-  background-color: var(--chalk);
-  padding: 0.5rem 0.75rem;
-  color: var(--ink);
-}
-
-@utility ring-spin {
-  transform-origin: 50% 50%;
-  animation: rotera-spin 90s linear infinite;
-}
-
-@utility seat-pop {
-  animation: rotera-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes rotera-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes rotera-pop {
-  0% {
-    transform: scale(0.85);
-    opacity: 0.4;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -158,5 +386,167 @@
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* Name plates over the dolls. The stage moves them itself. */
+
+.seat-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 2px solid var(--kajal);
+  border-radius: 999px;
+  background-color: var(--whitewash);
+  padding: 0.05rem 0.5rem 0.05rem 0.15rem;
+  color: var(--kajal);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  will-change: transform;
+}
+
+@media (max-width: 480px) {
+  .seat-label {
+    font-size: 0.75rem;
+  }
+
+  .seat-mark {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+.seat-label[data-turn] {
+  background-color: var(--marigold);
+}
+
+.seat-label .seat-short,
+.seat-label[data-mode="short"] .seat-full {
+  display: none;
+}
+
+.seat-label[data-mode="short"] .seat-short {
+  display: inline;
+}
+
+.seat-mark {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.seat-mark circle {
+  stroke: none;
+  fill: #574c66;
+}
+
+.seat-mark[data-status="paid"] circle {
+  fill: var(--leaf);
+}
+
+.seat-mark[data-status="late"] circle {
+  fill: var(--vermilion);
+}
+
+/* Header: the pelmet of the toy theatre. Reads the same over every ground. */
+.site-header {
+  --focus: var(--marigold);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: var(--kajal);
+  color: var(--whitewash);
+}
+
+.site-valance {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  width: 100%;
+  height: 1rem;
+  pointer-events: none;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.nav-link-on {
+  color: var(--marigold);
+}
+
+@media (hover: hover) {
+  .nav-link:hover {
+    color: var(--marigold);
+  }
+}
+
+.site-menu {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  background-color: var(--kajal);
+  border-bottom: 4px solid var(--marigold);
+  padding: 1.25rem 1.25rem 1.5rem;
+  transition:
+    opacity 180ms ease,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@starting-style {
+  .site-menu {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+.feedback-open {
+  transition:
+    opacity 200ms ease,
+    visibility 200ms,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 160ms ease;
+}
+
+/* At the end of the page the button stands in the footer: its corner is kept free of words. */
+.footer-row {
+  --corner: max(var(--gutter), 11rem);
+  padding-inline: var(--gutter);
+}
+
+@media (min-width: 640px) {
+  .footer-row {
+    padding-right: var(--corner);
+  }
+}
+
+/* Keeps clear of the page's words: with those on the right, it moves over to the stage. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  body:has(.scene[data-table="left"]) :is(.feedback-open, .feedback-panel) {
+    right: auto;
+    left: 1rem;
+  }
+
+  body:has(.scene[data-table="left"]) .footer-row {
+    padding-inline: var(--corner) var(--gutter);
   }
 }

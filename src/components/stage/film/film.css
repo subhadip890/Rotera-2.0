@@ -1,0 +1,260 @@
+/*
+ * The film. The picture is the stage behind it; this is only the caption boards and the
+ * controls. Boards are moved by film/hang.ts, frame by frame: never put a transition on their
+ * transform.
+ */
+
+.film {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  outline: none;
+  user-select: none;
+  cursor: none;
+}
+
+.film[data-awake] {
+  cursor: default;
+}
+
+/* Lamp black until there is a picture. */
+html:not([data-stage="on"]) .film {
+  background-color: var(--kajal);
+}
+
+/*
+ * Part of the picture, so it is measured in the window alone: the same frame comes out the same
+ * at every size it is rendered in. Only the words have a floor, for the narrowest phones.
+ */
+.film-board {
+  --reach: 110vh;
+  --low: 4.5vh;
+  --frame: 5.4vw;
+  --pad: 3.4vw 4.4vw 4.8vw;
+  --line: 0.5vw;
+  --thick: 2.4vw;
+  --rope: 9%;
+  --cord: 3vw;
+  --knot: 10vw;
+  --knot-top: calc(var(--frame) * 0.5 - 6vw);
+  position: absolute;
+  bottom: var(--low);
+  left: 6vw;
+  width: 88vw;
+  visibility: hidden;
+  transform-origin: 50% -60vh;
+  will-change: transform;
+}
+
+/* Makes way for the controls while they are there, as captions do. */
+.film-board {
+  transition: translate 220ms ease;
+}
+
+.film[data-awake] .film-board {
+  translate: 0 min(0px, calc(var(--low) - 5rem - env(safe-area-inset-bottom)));
+}
+
+.film-board .board-title {
+  font-size: 8vw;
+  text-wrap: balance;
+}
+
+.film-line {
+  margin-top: 1.8vw;
+  font-size: max(15px, 4vw);
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+
+.film-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.1rem;
+}
+
+.film-end .btn {
+  padding-inline: clamp(0.8rem, 3vw, 1.5rem);
+}
+
+/* ------------------------------------------------------------ The controls --- */
+
+.film-bar {
+  position: absolute;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(100vw - 1.5rem, 60rem);
+  border-radius: 999px;
+  background-color: var(--kajal);
+  padding: 0.35rem 0.5rem;
+  color: var(--whitewash);
+  translate: -50% 0;
+}
+
+.film-close {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: calc(0.75rem + env(safe-area-inset-right));
+  background-color: var(--kajal);
+  color: var(--whitewash);
+}
+
+.film-bar,
+.film-close {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.film[data-awake] :is(.film-bar, .film-close) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.film-button,
+.film-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.film-button svg,
+.film-close svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+@media (hover: hover) {
+  .film-button:hover,
+  .film-close:hover {
+    color: var(--marigold);
+  }
+}
+
+.film-time {
+  flex: none;
+  min-width: 5.75rem;
+  text-align: center;
+  font-size: 0.9375rem;
+}
+
+/* A string of beads: one for every part of the story. */
+.film-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+}
+
+.film-track input {
+  --at: 0%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(to right, var(--marigold) var(--at), #5b4c6b var(--at)) center / 100%
+    0.3rem no-repeat;
+  cursor: pointer;
+}
+
+.film-track input::-webkit-slider-thumb {
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 3px solid var(--kajal);
+  border-radius: 999px;
+  appearance: none;
+  background-color: var(--marigold);
+  outline: 2px solid var(--marigold);
+}
+
+.film-track input::-moz-range-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 3px solid var(--kajal);
+  border-radius: 999px;
+  background-color: var(--marigold);
+  outline: 2px solid var(--marigold);
+}
+
+.film-tick {
+  position: absolute;
+  top: 50%;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background-color: var(--whitewash);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+/* A wide picture keeps its left third free for the words. The camera uses the same limit. */
+@media (min-aspect-ratio: 11/10) {
+  .film-board {
+    --low: 13vh;
+    --frame: 2.3vw;
+    --pad: 1.4vw 1.8vw 2vw;
+    --line: 0.14vw;
+    --thick: 0.85vw;
+    --rope: 14%;
+    --cord: 1vw;
+    --knot: 3.4vw;
+    --knot-top: calc(var(--frame) * 0.5 - 1.8vw);
+    left: 1.8vw;
+    width: 32vw;
+  }
+
+  /* Clear of the first letter of the name, which hangs beside it. */
+  .film-last {
+    --rope: 24%;
+  }
+
+  .film-board .board-title {
+    font-size: 3.4vw;
+  }
+
+  .film-line {
+    margin-top: 0.8vw;
+    font-size: max(15px, 1.6vw);
+    line-height: 1.4;
+  }
+}
+
+/*
+ * In a tall picture the name of the site hangs right above the last board, and ropes would run
+ * across its letters. That board stands on the lower edge instead, like the front of the stage.
+ */
+@media not (min-aspect-ratio: 11/10) {
+  .film-last {
+    --low: 0px;
+    --pad: 3.8vw 4.4vw calc(2.5vw + 3.6vh);
+  }
+
+  .film-last .board-title {
+    font-size: 9.2vw;
+  }
+
+  .film-last .film-line {
+    font-size: 4.4vw;
+  }
+
+  .film-last > :is(.board-rope, .board-knot) {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .film-time {
+    display: none;
+  }
+}

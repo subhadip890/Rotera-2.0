@@ -1,0 +1,489 @@
+/*
+ * The stage, and the pages that stand in front of it.
+ *
+ * <html data-stage="on"> means the 3D set is behind the page. Until then, and whenever it
+ * cannot be, every page paints its own ground.
+ */
+
+:root {
+  /* Height of the header. */
+  --bar: 4rem;
+  --screen: calc(100svh - var(--bar));
+  /* Left and right edge of everything: header, boards, sheets and footer. */
+  --gutter: max(1rem, 3.5vw, calc((100vw - 96rem) / 2));
+}
+
+.stage {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* The tall viewport, so a phone's address bar can come and go without a new picture size. */
+  height: 100lvh;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+[data-stage="on"] .stage {
+  visibility: visible;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Anything the 3D set replaces. Pages that arrive while it is up start without it. */
+.painted {
+  transition:
+    opacity 300ms ease,
+    visibility 0s linear 300ms;
+}
+
+[data-stage="on"] .painted {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.plaque {
+  position: relative;
+  border-radius: 0.6rem;
+  background-color: var(--kajal);
+  padding: 0.35rem 1.5rem;
+  color: var(--whitewash);
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Two rivets. Drawn as gradients they made the browser stop for 150ms the first time one came by. */
+.plaque::before,
+.plaque::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0.55rem;
+  width: 0.3rem;
+  height: 0.3rem;
+  margin-block: auto;
+  border-radius: 999px;
+  background-color: var(--marigold);
+}
+
+.plaque::after {
+  right: 0.55rem;
+  left: auto;
+}
+
+/* ------------------------------------------------------------- Inner pages ---
+ *
+ * Nothing on these pages lies straight on the set. The title hangs on a signboard, everything
+ * else is on a panel, and the rest of the window belongs to the stage. A phone has no room for
+ * that: there the table keeps the top and one solid sheet slides up over it.
+ */
+
+.scene {
+  --strip: clamp(11rem, 38svh, 24rem);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-height: var(--screen);
+}
+
+.scene-ground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--ground);
+}
+
+/* The table never scrolls: the canvas draws one frame behind the page. */
+.scene-stage {
+  position: sticky;
+  top: var(--bar);
+  grid-area: 1 / 1;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: var(--strip);
+  padding-top: 1rem;
+}
+
+.scene-stage .plaque {
+  align-self: center;
+  max-width: calc(100% - 2rem);
+  margin-bottom: 0.6rem;
+  font-size: 0.9375rem;
+}
+
+.scene-stage .scene-sign {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.roundtable {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+}
+
+.roundtable-slot {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.roundtable-slot > svg {
+  max-width: 100%;
+}
+
+.scene-sheet {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 2.75rem var(--gutter) 4.5rem;
+  color: var(--on-ground);
+}
+
+.scene-words {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.scene:not([data-table]) .scene-words {
+  max-width: none;
+}
+
+.scene-head {
+  --frame: 1.15rem;
+  --reach: 100svh;
+}
+
+.scene:not([data-table]) .scene-head {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.scene-head .board-face {
+  padding: 0.75rem 1rem 1rem;
+}
+
+/* One board and nothing else: it hangs in the middle, in front of the empty stage. */
+.scene[data-short]:not([data-table]) .scene-head {
+  margin-inline: auto;
+  text-align: center;
+}
+
+.scene-picture {
+  max-width: 24rem;
+  margin: 0.5rem auto 1.1rem;
+}
+
+.scene-title {
+  overflow-wrap: break-word;
+  font-size: clamp(2rem, 8vw, 3.25rem);
+}
+
+.scene-title[data-long] {
+  font-size: clamp(1.625rem, 6vw, 2.25rem);
+  line-height: 1.12;
+}
+
+.scene-lead {
+  margin-top: 0.5rem;
+  color: var(--on-ground-soft);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.scene-body {
+  margin-top: 1.75rem;
+}
+
+.scene-edge {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1.25rem;
+}
+
+.scene[data-table] .scene-sheet {
+  margin-top: var(--strip);
+  padding-block: 2.4rem 4rem;
+  background-color: var(--ground);
+}
+
+.scene[data-table] .scene-head > span {
+  display: none;
+}
+
+.scene[data-table] .scene-head .board-face {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.scene[data-table] .scene-head .board-face::before {
+  display: none;
+}
+
+.scene[data-table] .scene-body {
+  margin-top: 1.4rem;
+}
+
+.scene-end {
+  z-index: 1;
+  grid-row: 2;
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .scene {
+    --words: clamp(27rem, 39vw, 36rem);
+  }
+
+  .scene-stage {
+    height: var(--screen);
+    padding: 1.75rem 1rem 1rem;
+  }
+
+  .scene[data-table="left"] .scene-stage {
+    margin-right: calc(var(--words) + var(--gutter) + 0.5rem);
+  }
+
+  .scene[data-table="right"] .scene-stage {
+    margin-left: calc(var(--words) + var(--gutter) + 0.5rem);
+  }
+
+  .scene-stage .plaque {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 1.75rem;
+    font-size: 1.125rem;
+  }
+
+  .scene-stage .scene-sign {
+    font-size: 1.75rem;
+  }
+
+  .scene-sheet,
+  .scene[data-table] .scene-sheet {
+    margin-top: 0;
+    padding-block: 3.25rem 5rem;
+    background: none;
+  }
+
+  .scene[data-table] .scene-sheet {
+    width: calc(var(--words) + var(--gutter));
+    padding-right: 0;
+  }
+
+  .scene[data-table="left"] .scene-sheet {
+    justify-self: end;
+    padding-inline: 0 var(--gutter);
+  }
+
+  .scene-head,
+  .scene[data-table] .scene-head {
+    --frame: 1.4rem;
+  }
+
+  .scene[data-table] .scene-head > span {
+    display: block;
+  }
+
+  .scene-head .board-face,
+  .scene[data-table] .scene-head .board-face {
+    border: var(--frame) solid transparent;
+    border-image: url("../story/art/board.svg") 51 / var(--frame) round;
+    background: var(--ground) padding-box;
+    padding: 0.9rem 1.4rem 1.25rem;
+  }
+
+  .scene[data-table] .scene-head .board-face::before {
+    display: block;
+  }
+
+  .scene-title {
+    font-size: clamp(2.25rem, 3.4vw, 3.25rem);
+  }
+
+  .scene-title[data-long] {
+    font-size: clamp(1.75rem, 2.3vw, 2.25rem);
+  }
+
+  .scene-lead {
+    font-size: 1.125rem;
+  }
+
+  .scene-body,
+  .scene[data-table] .scene-body {
+    margin-top: 2rem;
+  }
+
+  .scene-edge {
+    display: none;
+  }
+
+  /* Little to say: the board hangs level with the table. */
+  .scene[data-short] .scene-sheet {
+    display: flex;
+    align-items: center;
+    min-height: var(--screen);
+    padding-block: 2rem 4rem;
+  }
+
+  .scene[data-short] .scene-title {
+    font-size: clamp(2.5rem, 4vw, 4rem);
+  }
+
+  .scene[data-short] .board-face {
+    padding: 1.35rem 1.75rem 1.9rem;
+  }
+
+  .scene[data-short] .scene-body {
+    margin-top: 1.5rem;
+  }
+
+  /* The feedback button stands in the corner on this side. */
+  .scene[data-table="left"] .scene-stage .plaque {
+    max-width: calc(100% - 19rem);
+  }
+
+  /* Panels are planks too. */
+  .scene :is(.panel, .plank) {
+    box-shadow:
+      0 0.4rem 0 var(--kajal),
+      0 1.4rem 1.6rem -0.4rem rgb(18 6 24 / 0.45);
+  }
+}
+
+/* ----------------------------------------------------------- Between pages ---
+ *
+ * Only the page, the header and the footer are taken out of the live document, so the stage
+ * goes on turning behind them. The class on <html> comes from world/turn.ts.
+ */
+
+:root {
+  view-transition-name: none;
+}
+
+/*
+ * Named only while it turns. A name makes a layer of its own, and a dialog inside the page
+ * could no longer cover the header.
+ */
+html:active-view-transition-type(turn-next, turn-back, turn-none) .page {
+  view-transition-name: var(--page);
+  view-transition-class: page;
+}
+
+.site-header {
+  view-transition-name: site-header;
+}
+
+.site-footer {
+  view-transition-name: site-footer;
+}
+
+.feedback-open {
+  view-transition-name: feedback;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+/* A page that is new to the window would otherwise go on top of everything. */
+::view-transition-group(site-header) {
+  z-index: 3;
+}
+
+::view-transition-group(feedback) {
+  z-index: 2;
+}
+
+::view-transition-group(site-footer) {
+  z-index: 1;
+}
+
+::view-transition-group(site-footer),
+::view-transition-group(feedback) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* These look the same on every page: show one, do not blend two. */
+::view-transition-old(site-header),
+::view-transition-old(site-footer),
+::view-transition-old(feedback) {
+  display: none;
+}
+
+::view-transition-new(site-header),
+::view-transition-new(site-footer),
+::view-transition-new(feedback) {
+  animation: none;
+}
+
+::view-transition-old(.page) {
+  transform-origin: 50% var(--axis-old, 50vh);
+  animation: page-out 380ms cubic-bezier(0.4, 0.2, 0.4, 1) both;
+}
+
+::view-transition-new(.page) {
+  transform-origin: 50% var(--axis-new, 50vh);
+  animation: page-in 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+html:active-view-transition-type(turn-next) {
+  --leave: -58vw;
+  --leave-turn: 26deg;
+  --arrive: 58vw;
+  --arrive-turn: -26deg;
+}
+
+html:active-view-transition-type(turn-back) {
+  --leave: 58vw;
+  --leave-turn: -26deg;
+  --arrive: -58vw;
+  --arrive-turn: 26deg;
+}
+
+@keyframes page-out {
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: perspective(1500px) translate3d(var(--leave, 0), 0, 0) rotateY(var(--leave-turn, 0));
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: perspective(1500px) translate3d(var(--arrive, 0), 0, 0)
+      rotateY(var(--arrive-turn, 0));
+  }
+
+  35% {
+    opacity: 1;
+  }
+}
+
+html:active-view-transition-type(turn-none)::view-transition-old(.page),
+html:active-view-transition-type(turn-none)::view-transition-new(.page) {
+  animation-duration: 240ms;
+}

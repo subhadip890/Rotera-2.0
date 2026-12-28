@@ -1,0 +1,828 @@
+/*
+ * Home: one long take. The stage stands still behind the page while signboards on ropes,
+ * and two solid pieces of scenery, are hauled past it by ordinary scrolling.
+ *
+ * Back to front: painted sets, the pinned table, the curtain, signboards, the solid sheets.
+ */
+
+.story {
+  /* How far to scroll for one second of the story. */
+  --second: 14svh;
+  /* The stage as you see it before scrolling, down to the front edge. */
+  --window: calc(50svh - var(--bar));
+  position: relative;
+  isolation: isolate;
+}
+
+/* ------------------------------------------------------------- The board --- */
+
+.board {
+  --frame: 1.3rem;
+  --pad: 0.85rem 1rem 1.1rem;
+  --line: 2px;
+  --thick: 0.6rem;
+  /* Where the ropes are tied, from either side, and how thick they are. */
+  --rope: 7.5%;
+  --cord: 12px;
+  --knot: 2.4rem;
+  --knot-top: calc(var(--frame) * 0.5 - 1.45rem);
+  position: relative;
+  color: var(--on-ground);
+}
+
+.board-face {
+  position: relative;
+  border: var(--frame) solid transparent;
+  border-image: url("./art/board.svg") 51 / var(--frame) round;
+  background: var(--ground) padding-box;
+  padding: var(--pad);
+}
+
+.board-face::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--frame) * -0.18);
+  border: var(--line) solid var(--marigold);
+  pointer-events: none;
+}
+
+/* The board is a plank, not a sheet of paper. */
+.board-side {
+  position: absolute;
+  inset: 0;
+  border: var(--frame) solid transparent;
+  border-image: url("./art/board-side.svg") 51 fill / var(--frame) stretch;
+  transform: translateY(var(--thick));
+  filter: drop-shadow(0 calc(var(--thick) * 1.8) calc(var(--thick) * 1.4) rgb(18 6 24 / 0.4));
+}
+
+.board-rope {
+  position: absolute;
+  bottom: calc(100% - var(--frame) * 0.7);
+  left: var(--rope);
+  width: var(--cord);
+  /* Long enough to end behind the board above, wherever that one is. */
+  height: var(--reach, 62svh);
+  margin-left: calc(var(--cord) * -0.5);
+  background: url("./art/rope.svg") center bottom / var(--cord) calc(var(--cord) * 1.286) repeat-y;
+}
+
+.board-rope + .board-rope,
+.board-knot + .board-knot {
+  left: calc(100% - var(--rope));
+}
+
+.board-knot {
+  position: absolute;
+  top: var(--knot-top);
+  left: var(--rope);
+  width: var(--knot);
+  height: calc(var(--knot) * 7 / 6);
+  margin-left: calc(var(--knot) * -0.5);
+  background: url("./art/knot.svg") center / contain no-repeat;
+}
+
+/* A sign painter's shade, down and to the right. */
+.board-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 8.6vw, 2.75rem);
+  line-height: 1.04;
+  text-shadow:
+    0.022em 0.022em 0 var(--ground-deep),
+    0.044em 0.044em 0 var(--ground-deep);
+}
+
+.beat-board p {
+  margin-top: 0.6rem;
+  font-size: 1.0313rem;
+  line-height: 1.42;
+}
+
+/* ------------------------------------------------- The front of the stage --- */
+
+.apron {
+  position: relative;
+  z-index: 60;
+  background-color: var(--ground);
+  color: var(--on-ground);
+}
+
+.apron-lights {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% - 1px);
+  height: 2.75rem;
+  background: url("./art/footlights.svg") center bottom / 4rem 2.75rem round no-repeat;
+  background-repeat: round no-repeat;
+  pointer-events: none;
+}
+
+.apron-plate {
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  left: 50%;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  translate: -50% 0;
+}
+
+.apron-words {
+  display: grid;
+  gap: 0.7rem;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 1rem var(--gutter) 1.5rem;
+}
+
+.apron-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 7.6vw, 3rem);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+/* Both ways in on one line, down to the narrowest phone. */
+.opening .btn {
+  padding-inline: clamp(0.75rem, 4vw, 1.5rem);
+  font-size: clamp(0.9375rem, 4.2vw, 1.0625rem);
+}
+
+.opening .apron-words p {
+  line-height: 1.42;
+}
+
+.film-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding-inline: 0.15rem 0.6rem;
+  color: var(--on-ground);
+  font-weight: 650;
+  cursor: pointer;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 300ms ease,
+    color 160ms ease;
+}
+
+/* Only the real stage can play the film. */
+[data-stage="on"] .film-open {
+  visibility: inherit;
+  opacity: 1;
+}
+
+.film-open svg {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.film-open .num {
+  color: var(--on-ground-soft);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .film-open:hover {
+    color: var(--marigold);
+  }
+
+  .film-open:hover svg {
+    transform: scale(1.08);
+  }
+}
+
+/* ------------------------------------------------------------- The opening --- */
+
+.opening {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--window), 1fr) auto;
+  min-height: var(--screen);
+  scroll-margin-top: var(--bar);
+}
+
+.opening-scene {
+  position: relative;
+  grid-area: 1 / 1;
+  min-height: var(--window);
+  overflow: hidden;
+  background-color: var(--ground);
+}
+
+.opening .apron {
+  grid-row: 2;
+}
+
+/* Closed on arrival. The real one hangs in the same place, so this one only has to fade. */
+.curtain {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: var(--window);
+  overflow: hidden;
+  transition:
+    opacity 250ms ease,
+    visibility 0s linear 250ms;
+}
+
+[data-stage="on"] .curtain {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.curtain-half {
+  --hem: clamp(3.75rem, 14svh, 8.5rem);
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 50.2%;
+  transform-origin: 0 0;
+  background:
+    url("./art/curtain-hem.svg") left bottom / auto var(--hem) repeat-x,
+    repeating-linear-gradient(
+        90deg,
+        rgb(40 0 18 / 0.62) 0,
+        rgb(40 0 18 / 0.1) 1.1rem,
+        rgb(255 120 160 / 0.12) 1.9rem,
+        rgb(40 0 18 / 0.08) 2.7rem,
+        rgb(40 0 18 / 0.62) 4rem
+      )
+      left top / 100% calc(100% - var(--hem) * 0.44) no-repeat,
+    url("./art/curtain-print.svg") left top / 8rem auto,
+    linear-gradient(#9d0f3e, #9d0f3e) left top / 100% calc(100% - var(--hem) * 0.44) no-repeat;
+  transition: transform 1.5s cubic-bezier(0.6, 0, 0.15, 1) 150ms;
+  /* If nothing ever answers, the show still goes on. */
+  animation: curtain-up 1.5s cubic-bezier(0.6, 0, 0.15, 1) 9s forwards;
+}
+
+.curtain-half + .curtain-half {
+  right: 0;
+  left: auto;
+  transform-origin: 100% 0;
+}
+
+/* Braid down the edge where the two halves meet. */
+.curtain-half::after {
+  content: "";
+  position: absolute;
+  inset-block: 0 calc(var(--hem) * 0.44);
+  right: 0;
+  width: 1.15rem;
+  border-left: 4px solid var(--kajal);
+  background: radial-gradient(circle, #b5134a 0.19rem, transparent 0.22rem) center top / 100% 1.4rem
+    #e8930a;
+}
+
+.curtain-half + .curtain-half::after {
+  right: auto;
+  left: 0;
+  border-right: 4px solid var(--kajal);
+  border-left: 0;
+}
+
+[data-stage="off"] .curtain-half {
+  transform: scaleX(0.14);
+}
+
+@keyframes curtain-up {
+  to {
+    transform: scaleX(0.14);
+  }
+}
+
+@media (scripting: none) {
+  .curtain-half {
+    transform: scaleX(0.14);
+  }
+}
+
+/* ------------------------------------------------------------ The pinned table --- */
+
+.story-rail {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.story-pin {
+  position: sticky;
+  top: var(--bar);
+  height: var(--screen);
+}
+
+/* The part of the window that is free for the picture. The camera keeps every shot in it. */
+.story-slot {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--window);
+  display: grid;
+  place-items: center;
+}
+
+.story-slot > svg {
+  max-height: 100%;
+}
+
+/* Leaves the painted name in sight above their heads. */
+[data-part="opening"] .story-slot {
+  align-items: end;
+}
+
+[data-part="opening"] .story-slot > svg {
+  max-height: 74%;
+  margin-bottom: 1.25rem;
+}
+
+[data-part="beat"] .story-slot {
+  top: 3rem;
+  height: 40svh;
+}
+
+[data-part="close"] .story-slot {
+  top: 1rem;
+  height: 56svh;
+}
+
+/* On a phone it hangs from the header, and the boards pass in front of it on their way out. */
+.story-sign {
+  position: absolute;
+  top: 1.35rem;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.story-sign[data-on] {
+  opacity: 1;
+}
+
+@media (max-width: 639px) {
+  .story-sign {
+    /* No wider than the gap between the ropes. */
+    max-width: calc(85% - 2rem);
+    font-size: 0.9375rem;
+  }
+}
+
+/* The button waits while the story runs: it is there at the start and at the end. */
+body:has(.story:is([data-part="beat"], [data-covered])) .feedback-open {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.story-nav {
+  display: none;
+}
+
+/* --------------------------------------------------------------- The beats --- */
+
+.beat {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: calc(var(--long) * var(--second));
+  scroll-margin-top: var(--bar);
+}
+
+.beat-scene {
+  position: sticky;
+  top: var(--bar);
+  grid-area: 1 / 1;
+  height: var(--screen);
+  overflow: hidden;
+  background-color: var(--ground);
+}
+
+/*
+ * Holds the board while the picture moves on. Each board hangs in front of the ropes of the
+ * next one, so they come up like links of one chain.
+ */
+.beat-hold {
+  position: sticky;
+  top: var(--bar);
+  z-index: calc(40 - var(--i));
+  grid-area: 1 / 1;
+  align-self: start;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: var(--screen);
+  padding: 1rem 0.75rem calc(1.6rem + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+/* The first board has none above it: its ropes end behind the front of the stage. */
+.beat-board {
+  --reach: 56svh;
+  width: 100%;
+  max-width: 34rem;
+  pointer-events: auto;
+}
+
+.beat + .beat .beat-board {
+  --reach: calc(var(--before) * var(--second) + 20svh);
+}
+
+/* -------------------------------------------------- The sheet and the finale --- */
+
+.wallets {
+  position: relative;
+  z-index: 60;
+  scroll-margin-top: var(--bar);
+  background-color: var(--ground);
+  color: var(--on-ground);
+}
+
+.finale {
+  position: relative;
+  display: grid;
+  grid-template: 62svh auto / minmax(0, 1fr);
+}
+
+/* The last screen: the picture above, the words on the front of the stage. */
+.finale-screen {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: var(--screen);
+  scroll-margin-top: var(--bar);
+}
+
+.finale-scene {
+  position: relative;
+  grid-area: 1 / 1 / 3 / 2;
+  overflow: hidden;
+  background-color: var(--ground);
+}
+
+.finale .apron-words {
+  justify-items: center;
+  text-align: center;
+  padding-block: 1.5rem 2.25rem;
+}
+
+.finale .apron-title {
+  font-size: clamp(2.25rem, 11vw, 4rem);
+}
+
+/* ------------------------------------------------------- The painted story --- */
+
+.wordmark {
+  position: absolute;
+  left: 50%;
+  top: 0.9rem;
+  translate: -50% 0;
+  color: var(--marigold);
+  font-family: var(--font-display);
+  font-size: min(21vw, 26svh);
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.018em var(--kajal);
+  paint-order: stroke fill;
+  text-shadow:
+    0.008em 0.008em 0 var(--kajal),
+    0.016em 0.016em 0 var(--kajal),
+    0.024em 0.024em 0 var(--kajal),
+    0.032em 0.032em 0 var(--kajal),
+    0.04em 0.04em 0 var(--kajal);
+}
+
+.scenery {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.far {
+  translate: 0 calc(var(--p, 0) * 26px);
+}
+
+.mid {
+  translate: 0 calc(var(--p, 0) * -30px);
+}
+
+.near {
+  translate: 0 calc(var(--p, 0) * -70px);
+}
+
+.scene-sun,
+.opening-sun {
+  left: 50%;
+  top: 46%;
+  width: min(96vw, 52svh);
+  translate: -50% -50%;
+  rotate: calc(var(--p, 0) * 24deg);
+}
+
+.scene-sun {
+  top: 26%;
+}
+
+.star {
+  animation: twinkle 4.5s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+/* ---------------------------------------------------- A phone on its side --- */
+
+@media (min-width: 640px) and (max-height: 599px) {
+  .opening .apron-words {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 2rem;
+    max-width: none;
+    padding-block: 0.75rem 1rem;
+  }
+
+  .apron-title,
+  .finale .apron-title {
+    font-size: clamp(1.625rem, 3.6vw, 2.5rem);
+  }
+
+  .finale .apron-words {
+    padding-block: 0.75rem 1rem;
+  }
+
+  .beat-hold {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0.75rem 0 0.75rem var(--gutter);
+  }
+
+  .beat-board {
+    width: 46vw;
+    max-width: none;
+  }
+
+  .beat-board .board-title {
+    font-size: 1.75rem;
+  }
+
+  .beat-board p {
+    margin-top: 0.4rem;
+    font-size: 0.9375rem;
+    line-height: 1.36;
+  }
+
+  [data-part="beat"] .story-slot {
+    inset: 1.5rem 1rem 3rem calc(46vw + var(--gutter) + 0.75rem);
+    height: auto;
+  }
+
+  [data-part="close"] .story-slot {
+    inset: 1.25rem 0 11rem;
+    height: auto;
+  }
+
+  .story-sign {
+    top: auto;
+    bottom: 0.75rem;
+    left: calc((100% + 46vw + var(--gutter)) / 2);
+  }
+}
+
+/* ------------------------------------------------------------ Wide windows --- */
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .story {
+    --second: 17svh;
+    --apron: clamp(15.5rem, 35svh, 21rem);
+    --window: calc(var(--screen) - var(--apron));
+  }
+
+  .board {
+    --frame: 2.1rem;
+    --pad: 1.35rem 1.75rem 1.9rem;
+    --thick: 0.75rem;
+    --rope: 14%;
+    --cord: 14px;
+    --knot: 3rem;
+    --knot-top: calc(var(--frame) * 0.5 - 1.6rem);
+  }
+
+  .board-title {
+    font-size: clamp(2.75rem, 4.5vw, 4.75rem);
+  }
+
+  .beat-board p {
+    margin-top: 1rem;
+    font-size: clamp(1.125rem, 1.4vw, 1.375rem);
+    line-height: 1.45;
+  }
+
+  .apron-lights {
+    height: 4.125rem;
+    background-size: 6rem 4.125rem;
+  }
+
+  .apron-plate {
+    bottom: calc(100% + 0.5rem);
+    padding: 0.5rem 1.75rem;
+    font-size: 1.125rem;
+  }
+
+  .opening .apron {
+    display: grid;
+    align-items: center;
+    height: var(--apron);
+  }
+
+  .opening .apron-words {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 4rem;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0 var(--gutter) 0.75rem;
+  }
+
+  .apron-title {
+    font-size: clamp(2.25rem, 3.7vw, 4.25rem);
+  }
+
+  [data-part="beat"] .story-slot {
+    inset: 1.5rem 4.25rem 5rem 42%;
+    height: auto;
+  }
+
+  [data-part="close"] .story-slot {
+    inset: 1rem 0 calc(var(--apron) + 0.5rem);
+    height: auto;
+  }
+
+  .story-sign {
+    top: auto;
+    bottom: 1.4rem;
+    left: calc((142% - 4.25rem) / 2);
+    padding: 0.5rem 1.75rem;
+    font-size: 1.1875rem;
+  }
+
+  .story-nav {
+    display: block;
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background-color: var(--kajal);
+    padding: 0.4rem 0;
+    pointer-events: auto;
+    transition:
+      opacity 200ms ease,
+      visibility 200ms;
+  }
+
+  /* The first and the last picture have the window to themselves. */
+  [data-part="opening"] .story-nav,
+  [data-part="close"] .story-nav {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .story-nav a {
+    --focus: var(--marigold);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .story-nav-dot {
+    width: 0.7rem;
+    height: 0.7rem;
+    border: 2px solid var(--whitewash);
+    border-radius: 999px;
+    transition:
+      transform 180ms ease,
+      background-color 180ms ease;
+  }
+
+  .story-nav [aria-current] .story-nav-dot {
+    transform: scale(1.35);
+    border-color: var(--marigold);
+    background-color: var(--marigold);
+  }
+
+  .story-nav-name {
+    position: absolute;
+    right: calc(100% + 0.4rem);
+    border-radius: 0.5rem;
+    background-color: var(--kajal);
+    padding: 0.25rem 0.75rem;
+    color: var(--whitewash);
+    font-weight: 600;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(0.3rem);
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease;
+    pointer-events: none;
+  }
+
+  .story-nav a:hover .story-nav-name,
+  .story-nav a:focus-visible .story-nav-name {
+    opacity: 1;
+    transform: none;
+  }
+
+  .beat-hold {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 1.5rem 0 1.5rem var(--gutter);
+  }
+
+  .beat-board {
+    --reach: 36svh;
+    width: min(39vw, 40rem);
+    max-width: none;
+  }
+
+  .finale .apron-words {
+    align-content: center;
+    max-width: none;
+    min-height: var(--apron);
+    padding-block: 0 1rem;
+  }
+
+  .finale .apron-title {
+    font-size: clamp(3rem, 5.4vw, 6rem);
+  }
+
+  .wordmark {
+    top: 0.75rem;
+    font-size: min(24vw, 27svh);
+  }
+
+  .scene-sun {
+    left: 70%;
+    top: 47%;
+    width: min(54vw, 84svh);
+  }
+
+  .opening-sun {
+    top: 58%;
+    width: min(60vw, 88svh);
+  }
+}
+
+/* Nothing can move the table aside for the boards without scripts: it stays in the opening. */
+@media (scripting: none) and (min-width: 1024px) and (min-height: 600px) {
+  .story-pin {
+    position: static;
+  }
+}
+
+.scene-strings {
+  top: 0;
+  left: 50%;
+  height: 34%;
+  translate: -50% 0;
+}
+
+.finale-sun {
+  left: 50%;
+  bottom: 8%;
+  width: min(150vw, 66rem);
+  translate: -50% 0;
+}
+
+.finale-row {
+  position: absolute;
+  bottom: 17rem;
+  left: 50%;
+  width: max(96%, 60rem);
+  translate: -50% 0;
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .scene-strings {
+    left: 70%;
+    height: 72%;
+  }
+
+  .finale-row {
+    bottom: calc(var(--apron) + 1.5rem);
+  }
+}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { MessageCircle, TriangleAlert } from "lucide-react";
 import { submitFeedbackToSupabase } from "@/lib/supabase";
 import { trackEvent } from "@/lib/posthog";
 import { useRotera } from "@/store/useRotera";
@@ -52,9 +53,10 @@ export function FeedbackWidget() {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="fixed bottom-5 right-5 z-40 rounded-full border border-border bg-chalk px-4 py-2.5 text-sm font-medium shadow-sm transition-colors duration-200 hover:bg-parchment"
+        className="feedback-open btn btn-line btn-sm fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-40 max-sm:size-11 max-sm:p-0"
       >
-        Feedback
+        <MessageCircle aria-hidden className="size-5" />
+        <span className="max-sm:sr-only">Feedback</span>
       </button>
 
       <AnimatePresence>
@@ -64,14 +66,14 @@ export function FeedbackWidget() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="fixed bottom-20 right-5 z-40 w-[min(20rem,calc(100vw-2.5rem))] rounded-xl border border-border bg-chalk p-4 shadow-lg"
+            className="feedback-panel panel fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-40 max-h-[calc(100dvh-6rem)] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto p-5 shadow-[0_16px_40px_-12px_rgb(28_18_38/0.55)]"
             role="dialog"
             aria-label="Send feedback"
           >
             {sent ? (
               <div>
-                <p className="font-medium">Thanks — that's logged.</p>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="text-xl font-bold leading-tight">Thanks — that's logged.</p>
+                <p className="mt-2 text-muted-foreground">
                   We read every note while the testnet build is live.
                 </p>
                 <button
@@ -81,15 +83,15 @@ export function FeedbackWidget() {
                     setRating(null);
                     setNote("");
                   }}
-                  className="mt-3 text-sm text-verdigris underline underline-offset-4"
+                  className="btn btn-line btn-sm mt-4"
                 >
                   Close
                 </button>
               </div>
             ) : (
               <form onSubmit={handleSubmit}>
-                <p className="text-sm font-medium">How's Rotera working for you?</p>
-                <div className="mt-3 flex gap-1.5">
+                <p className="text-xl font-bold leading-tight">How's Rotera working for you?</p>
+                <div className="mt-4 flex justify-between">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button
                       key={n}
@@ -97,17 +99,17 @@ export function FeedbackWidget() {
                       onClick={() => setRating(n)}
                       aria-label={`Rate ${n} out of 5`}
                       aria-pressed={rating === n}
-                      className={`num size-9 rounded-md border text-sm transition-colors duration-200 ${
+                      className={`num size-12 cursor-pointer rounded-full border-2 text-lg font-bold transition-colors duration-150 ${
                         rating === n
-                          ? "border-brass bg-brass text-ink"
-                          : "border-border hover:bg-parchment"
+                          ? "border-kajal bg-marigold"
+                          : "border-input hover:border-kajal hover:bg-sky"
                       }`}
                     >
                       {n}
                     </button>
                   ))}
                 </div>
-                <label htmlFor="fb-note" className="mt-3 block text-sm text-muted-foreground">
+                <label htmlFor="fb-note" className="mt-4 block font-semibold">
                   Anything else? (optional)
                 </label>
                 <textarea
@@ -115,22 +117,27 @@ export function FeedbackWidget() {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   rows={3}
-                  className="mt-1.5 w-full rounded-md border border-input bg-background px-2.5 py-2 text-sm"
+                  className="input mt-1.5 placeholder:text-muted-foreground"
                   placeholder="The countdown was confusing…"
                 />
-                {error && <p className="mt-2 text-xs font-medium text-destructive">{error}</p>}
-                <div className="mt-3 flex gap-2">
+                {error && (
+                  <p className="mt-2 flex gap-2 text-sm font-medium text-vermilion">
+                    <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    <span className="min-w-0 break-words">{error}</span>
+                  </p>
+                )}
+                <div className="mt-4 flex gap-2">
                   <button
                     type="submit"
                     disabled={rating === null || submitting}
-                    className="rounded-md bg-ink px-3 py-2 text-sm font-medium text-chalk transition-opacity duration-200 hover:opacity-90 disabled:opacity-50"
+                    className="btn btn-sm btn-kajal min-w-28"
                   >
                     {submitting ? "Sending…" : "Send"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-ink"
+                    className="btn btn-sm border-transparent hover:bg-secondary"
                   >
                     Not now
                   </button>

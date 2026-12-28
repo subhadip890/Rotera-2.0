@@ -1,4 +1,6 @@
 import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
+import { Roundtable } from "@/components/roundtable/Roundtable";
+import { PageScene } from "@/components/world/PageScene";
 
 export const Route = createFileRoute("/join")({
   head: () => ({
@@ -24,32 +26,38 @@ function JoinLayout() {
   const host = typeof window !== "undefined" ? window.location.host : "rotera.app";
 
   return (
-    <div className="mx-auto max-w-xl px-5 py-20 text-center">
-      <h1 className="text-3xl font-semibold">Open your invite link</h1>
-      <p className="mt-4 text-muted-foreground">
-        Your circle organiser sent you a link that looks like:
+    <PageScene
+      tone="rani"
+      title="Open your invite link"
+      lead="Your circle organiser sent you a link that looks like:"
+      short
+      table={
+        /* Artwork only: no circle is loaded on this page. */
+        <div aria-hidden className="flex min-h-0 flex-1 flex-col">
+          <Roundtable seats={EMPTY_TABLE} currentSeat={-1} size={512} showLabels={false} />
+        </div>
+      }
+    >
+      <p className="num break-all rounded-xl border-2 border-kajal bg-whitewash px-4 py-3 text-xl font-semibold text-muted-foreground sm:text-2xl">
+        {host}/join/<span className="font-bold text-rani">1</span>
       </p>
-      <p className="num mt-4 rounded-md bg-chalk px-4 py-3 text-sm text-muted-foreground">
-        {host}/join/<span className="text-ink">1</span>
-      </p>
-      <p className="mt-4 text-muted-foreground">
+      <p className="mt-4 max-w-[48ch] text-lg text-on-ground-soft">
         Open that link to see the circle details and claim your seat.
       </p>
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <Link
-          to="/create"
-          className="rounded-md bg-brass px-5 py-3 font-semibold text-ink transition-opacity duration-200 hover:opacity-90"
-        >
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Link to="/create" className="btn btn-pot">
           Start your own circle
         </Link>
-        <Link
-          to="/"
-          hash="how-it-works"
-          className="rounded-md border border-border bg-chalk px-5 py-3 font-medium transition-colors duration-200 hover:bg-parchment"
-        >
+        <Link to="/" hash="how-it-works" className="btn btn-line">
           Learn how it works
         </Link>
       </div>
-    </div>
+    </PageScene>
   );
 }
+
+const EMPTY_TABLE = [1, 2, 3, 4, 5, 6].map((n) => ({
+  id: String(n),
+  name: "",
+  status: "waiting" as const,
+}));

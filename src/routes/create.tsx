@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Minus, Plus, TriangleAlert, Zap } from "lucide-react";
+import { PageScene } from "@/components/world/PageScene";
 import { Roundtable } from "@/components/roundtable/Roundtable";
 import { randomizeOrder } from "@/lib/rotera";
 import { useCreateCircleMutation } from "@/hooks/useSorobanQueries";
@@ -117,33 +119,41 @@ function CreateCircle() {
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-12 px-5 py-12 lg:grid-cols-[1fr_400px]">
-      <div>
-        <h1 className="text-4xl font-semibold">Start a circle</h1>
-        <p className="mt-3 max-w-xl text-muted-foreground">
-          Write down the agreement your group already made. Once the first person joins, the amount,
-          the schedule and the order can't be changed by anyone — including you.
-        </p>
-
+    <PageScene
+      tone="marigold"
+      title="Start a circle"
+      lead="Write down the agreement your group already made. Once the first person joins, the amount, the schedule and the order can't be changed by anyone — including you."
+      table={
+        <>
+          <Roundtable seats={seats} currentSeat={0} size={520} idle={false} />
+          <p className="plaque scene-sign">
+            <span className="num">{memberCount}</span> seats at the table
+          </p>
+        </>
+      }
+    >
+      <div className="space-y-5">
         {!connected && (
-          <div className="mt-6 rounded-xl border border-border bg-chalk p-5">
-            <p className="font-medium">Connect a wallet to create a circle</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Freighter wallet required. Your wallet signs the on-chain create transaction.
-            </p>
+          <div className="plank flex flex-col gap-4 rounded-[1.25rem] bg-kajal p-5 text-whitewash [--focus:var(--marigold)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div className="min-w-0">
+              <p className="text-xl font-bold leading-tight">Connect a wallet to create a circle</p>
+              <p className="mt-1.5 text-whitewash/80">
+                Freighter wallet required. Your wallet signs the on-chain create transaction.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => void connect()}
               disabled={wallet === "connecting"}
-              className="mt-4 rounded-md bg-ink px-5 py-3 font-semibold text-chalk transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
+              className="btn btn-line shrink-0"
             >
               {wallet === "connecting" ? "Waiting for Freighter…" : "Connect wallet"}
             </button>
           </div>
         )}
 
-        <form onSubmit={submit} className="mt-10 space-y-8">
-          <div className="grid gap-5 sm:grid-cols-2">
+        <form onSubmit={submit} className="panel overflow-hidden">
+          <div className="grid gap-x-5 gap-y-6 p-5 sm:grid-cols-2 sm:p-7">
             <Field label="Circle name" htmlFor="c-name">
               <input
                 id="c-name"
@@ -193,160 +203,169 @@ function CreateCircle() {
                 )}
               </select>
               {IS_TEST_MODE && (
-                <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-                  ⚡ Accelerated Testnet demo — cycles run in seconds, not days. Production cadences
+                <p className="mt-2 flex gap-1.5 text-sm leading-snug text-muted-foreground">
+                  <Zap aria-hidden className="mt-0.5 size-4 shrink-0 text-vermilion" />
+                  Accelerated Testnet demo — cycles run in seconds, not days. Production cadences
                   require a mainnet contract redeployment.
                 </p>
               )}
             </Field>
             <Field label="Seats" htmlFor="c-seats">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setMemberCount((n) => Math.max(3, n - 1))}
-                  className="size-11 rounded-md border border-border bg-chalk text-lg transition-colors duration-200 hover:bg-parchment"
+                  className="btn btn-line size-12 shrink-0 p-0"
                   aria-label="Remove a seat"
                 >
-                  −
+                  <Minus aria-hidden className="size-5" strokeWidth={2.75} />
                 </button>
-                <span id="c-seats" className="num w-10 text-center text-lg">
+                <span id="c-seats" className="num w-14 text-center text-3xl font-bold leading-none">
                   {memberCount}
                 </span>
                 <button
                   type="button"
                   onClick={() => setMemberCount((n) => Math.min(12, n + 1))}
-                  className="size-11 rounded-md border border-border bg-chalk text-lg transition-colors duration-200 hover:bg-parchment"
+                  className="btn btn-line size-12 shrink-0 p-0"
                   aria-label="Add a seat"
                 >
-                  +
+                  <Plus aria-hidden className="size-5" strokeWidth={2.75} />
                 </button>
               </div>
             </Field>
           </div>
 
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-semibold">Payout order</h2>
+          <div className="rule mx-5 py-6 sm:mx-7">
+            <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+              <h2 className="text-xl font-bold">Payout order</h2>
               <div className="flex items-center gap-2">
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-semibold">
                   <input
                     type="checkbox"
                     checked={orderType === "RandomPending"}
                     onChange={(e) => setOrderType(e.target.checked ? "RandomPending" : "Manual")}
-                    className="rounded"
+                    className="size-5 shrink-0 accent-kajal"
                   />
                   Randomize on-chain at activation
                 </label>
               </div>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-muted-foreground">
               {orderType === "RandomPending"
                 ? "Order will be deterministically shuffled using Stellar ledger data when the last seat is filled — verifiable on-chain."
                 : "Seats are filled in join order. Share the invite link with members in your agreed payout sequence."}
             </p>
 
             {seed !== null && orderType === "Manual" && (
-              <p className="num mt-3 rounded-md border border-border bg-chalk p-3 text-xs text-muted-foreground">
+              <p className="num mt-3 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
                 Preview drawn with Fisher-Yates from seed {seed}. The binding order comes from the
                 chain when the circle activates.
               </p>
             )}
           </div>
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md border border-rust/40 bg-rust/10 p-3 text-sm text-rust"
-            >
-              {error}
-            </p>
-          )}
+          <div className="border-t-2 border-kajal bg-secondary p-5 sm:p-7">
+            <dl className="space-y-2">
+              <Row k="Each person pays" v={`${Number(amount) || 0} XLM`} />
+              <Row k="How often" v={cadence.toLowerCase()} />
+              <Row k="Pot per cycle" v={`${potPerCycle.toLocaleString("en-US")} XLM`} />
+              <Row k="Full rotation" v={`${memberCount} cycles`} />
+              <Row
+                k="Payout order"
+                v={orderType === "RandomPending" ? "Randomised on-chain" : "Join order"}
+              />
+            </dl>
 
-          <button
-            type="submit"
-            disabled={createCircleMutation.isPending || isSubmitting || !connected}
-            className="rounded-md bg-brass px-6 py-3.5 font-semibold text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-          >
-            {createCircleMutation.isPending || isSubmitting
-              ? "Signing & creating circle on Stellar…"
-              : "Create circle and get the invite link"}
-          </button>
+            {error && (
+              <p
+                role="alert"
+                className="mt-5 flex gap-2.5 rounded-xl bg-whitewash p-3.5 font-medium text-vermilion"
+              >
+                <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
+                <span className="min-w-0 break-words">{error}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={createCircleMutation.isPending || isSubmitting || !connected}
+              className="btn btn-pot mt-6 w-full"
+            >
+              {createCircleMutation.isPending || isSubmitting
+                ? "Signing & creating circle on Stellar…"
+                : "Create circle and get the invite link"}
+            </button>
+          </div>
         </form>
 
         {invite && realCircleId && (
-          <div className="mt-8 rounded-xl border border-brass/50 bg-chalk p-5">
-            <h2 className="text-xl font-semibold">{name} is live on Stellar Testnet</h2>
-            <p className="mt-1 text-muted-foreground">
+          <div
+            data-tone="leaf"
+            className="plank rounded-[1.25rem] border-2 border-kajal bg-ground p-5 text-on-ground sm:p-7"
+          >
+            <h2 className="break-words font-display text-3xl leading-tight">
+              {name} is live on Stellar Testnet
+            </h2>
+            <p className="mt-2 text-on-ground-soft">
               Send this link to your group. Each person claims their seat by connecting a wallet and
               joining.
             </p>
-            <p className="num mt-3 break-all rounded-md bg-parchment px-3 py-2.5 text-sm">
+            <p className="num mt-4 break-all rounded-xl bg-whitewash px-4 py-3 text-lg font-semibold text-kajal">
               {invite}
             </p>
             {txHash && (
-              <p className="num mt-2 text-xs text-muted-foreground">
+              <p className="num mt-2 text-sm text-on-ground-soft">
                 Circle #{realCircleId} · tx{" "}
                 <a
                   href={`https://stellar.expert/explorer/testnet/tx/${txHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-verdigris underline underline-offset-2"
+                  title={txHash}
+                  className="link"
                 >
                   {txHash.slice(0, 8)}…{txHash.slice(-6)}
                 </a>
               </p>
             )}
-            <button
-              type="button"
-              onClick={async () => {
-                if (!invite) return;
-                const ok = await copyToClipboard(invite);
-                if (ok) {
-                  setCopied(true);
-                  setCopyError(false);
-                  trackEvent("invite_copied", {
-                    circle_id: realCircleId,
-                    source: "create_success",
-                  });
-                  setTimeout(() => setCopied(false), 1800);
-                } else {
-                  setCopyError(true);
-                  setTimeout(() => setCopyError(false), 3000);
-                }
-              }}
-              className="mt-3 rounded-md border border-border px-4 py-2 text-sm font-medium transition-colors duration-200 hover:bg-parchment"
-            >
-              {copied
-                ? "Copied!"
-                : copyError
-                  ? "Couldn't copy — please copy manually"
-                  : "Copy invite link"}
-            </button>
-            <Link
-              to="/join/$circleId"
-              params={{ circleId: realCircleId! }}
-              className="ml-3 mt-3 inline-block rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-chalk transition-opacity duration-200 hover:opacity-90"
-            >
-              Open circle
-            </Link>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!invite) return;
+                  const ok = await copyToClipboard(invite);
+                  if (ok) {
+                    setCopied(true);
+                    setCopyError(false);
+                    trackEvent("invite_copied", {
+                      circle_id: realCircleId,
+                      source: "create_success",
+                    });
+                    setTimeout(() => setCopied(false), 1800);
+                  } else {
+                    setCopyError(true);
+                    setTimeout(() => setCopyError(false), 3000);
+                  }
+                }}
+                className="btn btn-pot min-w-44"
+              >
+                {copied
+                  ? "Copied!"
+                  : copyError
+                    ? "Couldn't copy — please copy manually"
+                    : "Copy invite link"}
+              </button>
+              <Link
+                to="/join/$circleId"
+                params={{ circleId: realCircleId! }}
+                className="btn btn-line"
+              >
+                Open circle
+              </Link>
+            </div>
           </div>
         )}
       </div>
-
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <Roundtable seats={seats} currentSeat={0} size={400} idle={false} />
-        <dl className="mt-6 space-y-3 rounded-xl border border-border bg-chalk p-5">
-          <Row k="Each person pays" v={`${Number(amount) || 0} XLM`} />
-          <Row k="How often" v={cadence.toLowerCase()} />
-          <Row k="Pot per cycle" v={`${potPerCycle.toLocaleString("en-US")} XLM`} />
-          <Row k="Full rotation" v={`${memberCount} cycles`} />
-          <Row
-            k="Payout order"
-            v={orderType === "RandomPending" ? "Randomised on-chain" : "Join order"}
-          />
-        </dl>
-      </aside>
-    </div>
+    </PageScene>
   );
 }
 
@@ -360,8 +379,8 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <label htmlFor={htmlFor} className="block text-sm font-medium">
+    <div className="min-w-0">
+      <label htmlFor={htmlFor} className="block font-semibold">
         {label}
       </label>
       <div className="mt-1.5">{children}</div>
@@ -372,8 +391,8 @@ function Field({
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-sm text-muted-foreground">{k}</dt>
-      <dd className="num">{v}</dd>
+      <dt className="text-muted-foreground">{k}</dt>
+      <dd className="num min-w-0 break-words text-right font-bold">{v}</dd>
     </div>
   );
 }

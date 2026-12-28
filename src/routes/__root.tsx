@@ -4,37 +4,75 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 
+import textFont from "@fontsource-variable/anek-latin/files/anek-latin-latin-wght-normal.woff2?url";
+import titleFont from "@fontsource/shrikhand/files/shrikhand-latin-400-normal.woff2?url";
 import appCss from "../styles.css?url";
 import { captureException, initSentry } from "../lib/sentry";
 import { initPostHog } from "../lib/posthog";
 import { SiteHeader, SiteFooter } from "@/components/SiteChrome";
 import { FeedbackWidget } from "@/components/feedback/FeedbackWidget";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { FilmPlayer } from "@/components/stage/film/FilmPlayer";
+import { StageCanvas } from "@/components/stage/StageCanvas";
+import { useStage } from "@/components/stage/store";
+import { PageScene } from "@/components/world/PageScene";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <div className="mt-6">
-          <Link
-            to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Go home
-          </Link>
-        </div>
-      </div>
-    </div>
+    <PageScene
+      tone="peacock"
+      short
+      picture={<EmptyTable404 />}
+      title="Page not found"
+      lead="The page you're looking for doesn't exist or has been moved."
+    >
+      <Link to="/" className="btn btn-pot">
+        Go home
+      </Link>
+    </PageScene>
+  );
+}
+
+/** 404 with the empty table standing in for the zero. */
+function EmptyTable404() {
+  const stools = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+    return {
+      x: Number((265 + Math.cos(a) * 82).toFixed(2)),
+      y: Number((100 + Math.sin(a) * 82).toFixed(2)),
+    };
+  });
+  return (
+    <svg role="img" aria-label="404" viewBox="0 0 530 200" className="block w-full">
+      <g
+        fill="var(--marigold)"
+        fontFamily="var(--font-display)"
+        fontSize="170"
+        textAnchor="middle"
+        aria-hidden
+      >
+        <text x="85" y="158">
+          4
+        </text>
+        <text x="438" y="158">
+          4
+        </text>
+      </g>
+      <g stroke="var(--kajal)" strokeWidth="4">
+        {stools.map((s) => (
+          <circle key={`${s.x}-${s.y}`} cx={s.x} cy={s.y} r="15" fill="var(--clay)" />
+        ))}
+        <circle cx="265" cy="100" r="58" fill="var(--rani)" />
+        <circle cx="265" cy="100" r="43" fill="none" stroke="var(--marigold)" strokeWidth="5" />
+        <circle cx="265" cy="100" r="22" fill="var(--whitewash)" />
+      </g>
+    </svg>
   );
 }
 
@@ -45,33 +83,31 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
     captureException(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
+  // The stage went down with the page, so this one paints its own ground whatever happened before.
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
+    <div data-tone="indigo" className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-ground">
+      <PageScene
+        tone="indigo"
+        board="vermilion"
+        short
+        title="This page didn't load"
+        lead="Something went wrong on our end. You can try refreshing or head back home."
+      >
+        <div className="flex flex-wrap justify-center gap-3">
           <button
             onClick={() => {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="btn btn-pot"
           >
             Try again
           </button>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-          >
+          <a href="/" className="btn btn-line">
             Go home
           </a>
         </div>
-      </div>
+      </PageScene>
     </div>
   );
 }
@@ -80,7 +116,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "theme-color", content: "#0b5a63" },
       { title: "Rotera — savings circles that run themselves" },
       {
         name: "description",
@@ -107,12 +144,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=IBM+Plex+Mono:wght@400;500&family=Public+Sans:wght@400;500;600&display=swap",
-      },
+      // Asked for right away, so the first words are not set twice.
+      ...[titleFont, textFont].map((href) => ({
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href,
+        crossOrigin: "anonymous" as const,
+      })),
       { rel: "icon", href: "/favicon.svg?v=rotera", type: "image/svg+xml" },
       { rel: "shortcut icon", href: "/favicon.ico?v=rotera" },
     ],
@@ -139,6 +178,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const film = useStage((s) => s.film !== null);
+  // Old and new page need names of their own to leave and arrive separately.
+  const page = useRouterState({
+    select: (s) => s.matches[s.matches.length - 1]?.routeId.replace(/\W+/g, "-") ?? "",
+  });
 
   useEffect(() => {
     initSentry();
@@ -147,17 +191,25 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="flex min-h-dvh flex-col">
-        <SiteHeader />
-        <main className="flex-1">
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <ErrorBoundary>
-            <Outlet />
-          </ErrorBoundary>
-        </main>
-        <SiteFooter />
+      <StageCanvas />
+      {/* While the film plays it has the stage to itself. */}
+      <div inert={film} className={film ? "invisible opacity-0" : undefined}>
+        <div className="flex min-h-dvh flex-col">
+          <SiteHeader />
+          <main
+            className="page grid flex-1 grid-cols-[minmax(0,1fr)]"
+            style={{ "--page": `page${page}` } as CSSProperties}
+          >
+            {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+            <ErrorBoundary>
+              <Outlet />
+            </ErrorBoundary>
+          </main>
+          <SiteFooter />
+        </div>
+        <FeedbackWidget />
       </div>
-      <FeedbackWidget />
+      <FilmPlayer />
     </QueryClientProvider>
   );
 }

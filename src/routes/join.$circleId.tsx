@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { CircleCheck, TriangleAlert } from "lucide-react";
+import { PageScene } from "@/components/world/PageScene";
 import { Roundtable } from "@/components/roundtable/Roundtable";
 import { useRotera } from "@/store/useRotera";
 import { formatCycleDuration, truncateAddr } from "@/lib/rotera";
@@ -112,110 +114,179 @@ function JoinCircle() {
   const alreadyJoined = address ? circle?.payout_order.includes(address) : false;
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-12 px-5 py-12 lg:grid-cols-[1fr_380px]">
-      <div>
-        <p className="num text-xs uppercase tracking-[0.18em] text-verdigris">
-          Invite · circle #{circleId}
-        </p>
-
+    <PageScene
+      tone="rani"
+      title={circle ? `Join ${circle.name}` : `Invite · circle #${circleId}`}
+      lead={
+        circle && (
+          <>
+            <p>
+              {totalSeats} people, {totalSeats} cycles, one payout each. Read the agreement below —
+              after you join, none of it can change.
+            </p>
+            <p className="num mt-1">Invite · circle #{circleId}</p>
+          </>
+        )
+      }
+      table={
+        <Roundtable
+          seats={seats}
+          currentSeat={currentSeat}
+          size={520}
+          caption={
+            isFull
+              ? "Circle is full"
+              : `${seatsAvailable} seat${seatsAvailable !== 1 ? "s" : ""} available`
+          }
+        />
+      }
+    >
+      <div className="space-y-5">
         {isLoading && (
-          <div className="mt-6">
-            <div className="h-8 w-64 animate-pulse rounded bg-border" />
-            <div className="mt-2 h-4 w-48 animate-pulse rounded bg-border" />
+          <div>
+            <div className="h-80 skeleton rounded-[1.25rem]" />
           </div>
         )}
 
         {isError && (
-          <div className="mt-6 rounded-xl border border-rust/40 bg-rust/10 p-5">
-            <p className="font-medium text-rust">Circle not found</p>
-            <p className="mt-1 text-sm text-muted-foreground">
+          <div className="panel p-5 sm:p-6">
+            <p className="flex gap-2.5 text-xl font-bold leading-tight text-vermilion">
+              <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0" />
+              Circle not found
+            </p>
+            <p className="mt-2 text-muted-foreground">
               Make sure the invite link is correct and that the contract is deployed to Testnet.
             </p>
           </div>
         )}
 
         {circle && (
-          <>
-            <h1 className="mt-3 text-4xl font-semibold">Join {circle.name}</h1>
-            <p className="mt-3 max-w-xl text-muted-foreground">
-              {totalSeats} people, {totalSeats} cycles, one payout each. Read the agreement below —
-              after you join, none of it can change.
-            </p>
+          <div className="panel overflow-hidden">
+            <div className="p-5 sm:p-7">
+              <h2 className="text-2xl font-bold leading-tight">What you're agreeing to</h2>
+              <ul className="mt-2">
+                {[
+                  `You pay ${contributionXlm} XLM every cycle before the cutoff.`,
+                  `There are ${totalSeats} seats — ${seatsAvailable} still available.`,
+                  `If you miss the cutoff, your contribution is recorded as missed and an on-chain debt is tracked against your account.`,
+                  `You can't leave once the first payout has gone out — your seat stays in the rotation.`,
+                  circle.payout_order_type === "RandomPending"
+                    ? "Payout order is deterministically shuffled using Stellar ledger data when all seats are filled — verifiable on-chain."
+                    : "Payout order is set in join sequence — first to join receives first.",
+                ].map((t) => (
+                  <li
+                    key={t}
+                    className="flex gap-3.5 border-b-[1.5px] border-border py-3.5 text-lg leading-snug last:border-0 last:pb-0"
+                  >
+                    <span
+                      aria-hidden
+                      className="mt-[0.45em] size-2.5 shrink-0 rounded-full bg-rani"
+                    />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-            <h2 className="mt-10 text-xl font-semibold">What you're agreeing to</h2>
-            <ul className="mt-4 space-y-3">
-              {[
-                `You pay ${contributionXlm} XLM every cycle before the cutoff.`,
-                `There are ${totalSeats} seats — ${seatsAvailable} still available.`,
-                `If you miss the cutoff, your contribution is recorded as missed and an on-chain debt is tracked against your account.`,
-                `You can't leave once the first payout has gone out — your seat stays in the rotation.`,
-                circle.payout_order_type === "RandomPending"
-                  ? "Payout order is deterministically shuffled using Stellar ledger data when all seats are filled — verifiable on-chain."
-                  : "Payout order is set in join sequence — first to join receives first.",
-              ].map((t) => (
-                <li key={t} className="flex gap-3">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-verdigris" />
-                  <span className="text-muted-foreground">{t}</span>
-                </li>
-              ))}
-            </ul>
-
-            <dl className="mt-8 grid gap-3 rounded-xl border border-border bg-chalk p-5 sm:grid-cols-3">
+            <dl className="divide-y divide-border border-t-2 border-kajal bg-secondary sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <Row k="Contribution" v={`${contributionXlm} XLM`} />
               <Row k="Cycle length" v={formatCycleDuration(circle.cycle_length_days)} />
               <Row k="Seats left" v={`${seatsAvailable} of ${totalSeats}`} />
             </dl>
 
-            {circle.payout_order.length > 0 && (
-              <div className="mt-6 overflow-hidden rounded-xl border border-border bg-chalk">
-                <p className="border-b border-border px-5 py-3 text-sm font-semibold">
-                  Members so far ({circle.payout_order.length}/{totalSeats})
-                </p>
-                <ul>
-                  {circle.payout_order.map((addr, i) => (
-                    <li
-                      key={addr}
-                      className="flex items-center gap-3 border-b border-border/60 px-5 py-3 last:border-0"
+            {!joined && (
+              <div className="border-t-2 border-kajal p-5 sm:p-7">
+                {isFull ? (
+                  <p className="flex gap-2.5 text-xl font-bold leading-tight text-vermilion">
+                    <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0" />
+                    This circle is full — no seats available.
+                  </p>
+                ) : alreadyJoined ? (
+                  <p className="flex gap-2.5 text-xl font-bold leading-tight text-leaf">
+                    <CircleCheck aria-hidden className="mt-0.5 size-6 shrink-0" />
+                    <span className="min-w-0">
+                      You're already in this circle. The circle activates when all {totalSeats}{" "}
+                      seats are filled.
+                    </span>
+                  </p>
+                ) : connected ? (
+                  <>
+                    <p className="text-xl font-bold leading-tight">
+                      Wallet connected — a seat is waiting for you.
+                    </p>
+                    <p className="mt-2 text-muted-foreground">
+                      Joining requires a small deposit (
+                      {circle ? stroopsToXlm(circle.deposit_amount) : "—"} XLM) held by the contract
+                      until the circle completes.
+                    </p>
+
+                    <button
+                      onClick={() => void handleTakeSeat()}
+                      disabled={joinMutation.isPending || isSubmitting}
+                      className="btn btn-pot mt-5 w-full"
                     >
-                      <span className="num w-6 text-sm text-muted-foreground">
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <span className="num text-sm font-medium">{truncateAddr(addr)}</span>
-                      {addr === address && (
-                        <span className="ml-auto rounded-full bg-verdigris/15 px-2 py-0.5 text-xs text-verdigris">
-                          You
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                      {joinMutation.isPending || isSubmitting
+                        ? "Signing join transaction…"
+                        : "Take a seat"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xl font-bold leading-tight">
+                      Connect a wallet to claim your seat
+                    </p>
+                    <p className="mt-2 text-muted-foreground">
+                      Freighter wallet required. Nothing leaves your wallet until you approve the
+                      deposit.
+                    </p>
+                    <button
+                      onClick={() => void connect()}
+                      disabled={wallet === "connecting"}
+                      className="btn btn-pot mt-5 w-full"
+                    >
+                      {wallet === "connecting" ? "Waiting for Freighter…" : "Connect wallet"}
+                    </button>
+                    <p className="mt-4 text-muted-foreground">
+                      No wallet yet?{" "}
+                      <Link to="/" hash="wallets" className="link text-kajal">
+                        Read how wallets work first
+                      </Link>
+                      .
+                    </p>
+                  </>
+                )}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {error && (
           <p
             role="alert"
-            className="mt-6 rounded-md border border-rust/40 bg-rust/10 p-3 text-sm text-rust"
+            className="flex gap-2.5 rounded-xl bg-whitewash p-4 font-medium text-vermilion"
           >
-            {error}
+            <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
+            <span className="min-w-0 break-words">{error}</span>
           </p>
         )}
 
         {joined && txHash && (
-          <div className="mt-6 rounded-xl border border-verdigris/40 bg-verdigris/5 p-5">
-            <p className="font-semibold text-verdigris">You've joined the circle!</p>
-            <p className="mt-1 text-sm text-muted-foreground">
+          <div
+            data-tone="leaf"
+            className="plank rounded-[1.25rem] border-2 border-kajal bg-ground p-5 text-on-ground sm:p-7"
+          >
+            <p className="font-display text-3xl leading-tight">You've joined the circle!</p>
+            <p className="mt-2 text-on-ground-soft">
               Your deposit is locked in the contract. You'll be notified when the circle activates.
             </p>
-            <p className="num mt-2 text-xs text-muted-foreground">
+            <p className="num mt-2 text-sm text-on-ground-soft">
               tx{" "}
               <a
                 href={`https://stellar.expert/explorer/testnet/tx/${txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-verdigris underline underline-offset-2"
+                title={txHash}
+                className="link"
               >
                 {txHash.slice(0, 8)}…{txHash.slice(-6)}
               </a>
@@ -223,93 +294,43 @@ function JoinCircle() {
             <button
               type="button"
               onClick={() => void navigate({ to: `/circle` })}
-              className="mt-4 rounded-md bg-ink px-5 py-3 font-semibold text-chalk transition-opacity duration-200 hover:opacity-90"
+              className="btn btn-pot mt-5"
             >
               Go to my circle
             </button>
           </div>
         )}
 
-        {!joined && circle && (
-          <div className="mt-10 rounded-xl border border-border bg-chalk p-5">
-            {isFull ? (
-              <p className="font-medium text-rust">This circle is full — no seats available.</p>
-            ) : alreadyJoined ? (
-              <p className="font-medium text-verdigris">
-                You're already in this circle. The circle activates when all {totalSeats} seats are
-                filled.
-              </p>
-            ) : connected ? (
-              <>
-                <p className="font-medium">Wallet connected — a seat is waiting for you.</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Joining requires a small deposit (
-                  {circle ? stroopsToXlm(circle.deposit_amount) : "—"} XLM) held by the contract
-                  until the circle completes.
-                </p>
-
-                <button
-                  onClick={() => void handleTakeSeat()}
-                  disabled={joinMutation.isPending || isSubmitting}
-                  className="mt-5 rounded-md bg-brass px-6 py-3.5 font-semibold text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-                >
-                  {joinMutation.isPending || isSubmitting
-                    ? "Signing join transaction…"
-                    : "Take a seat"}
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="font-medium">Connect a wallet to claim your seat</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Freighter wallet required. Nothing leaves your wallet until you approve the
-                  deposit.
-                </p>
-                <button
-                  onClick={() => void connect()}
-                  disabled={wallet === "connecting"}
-                  className="mt-4 rounded-md bg-ink px-6 py-3.5 font-semibold text-chalk transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-                >
-                  {wallet === "connecting" ? "Waiting for Freighter…" : "Connect wallet"}
-                </button>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  No wallet yet?{" "}
-                  <Link
-                    to="/"
-                    hash="wallets"
-                    className="text-verdigris underline underline-offset-4"
-                  >
-                    Read how wallets work first
-                  </Link>
-                  .
-                </p>
-              </>
-            )}
+        {circle && circle.payout_order.length > 0 && (
+          <div className="panel overflow-hidden">
+            <p className="px-5 pb-3 pt-4 text-xl font-bold sm:px-7">
+              Members so far ({circle.payout_order.length}/{totalSeats})
+            </p>
+            <ul>
+              {circle.payout_order.map((addr, i) => (
+                <li key={addr} className="rule flex items-center gap-3 px-5 py-3 sm:px-7">
+                  <span className="num grid size-9 shrink-0 place-items-center rounded-full border-2 border-kajal text-sm font-bold">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="num truncate font-semibold" title={addr}>
+                    {truncateAddr(addr)}
+                  </span>
+                  {addr === address && <span className="tag ml-auto bg-sky text-kajal">You</span>}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>
-
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <Roundtable
-          seats={seats}
-          currentSeat={currentSeat}
-          size={380}
-          caption={
-            isFull
-              ? "Circle is full"
-              : `${seatsAvailable} seat${seatsAvailable !== 1 ? "s" : ""} available`
-          }
-        />
-      </aside>
-    </div>
+    </PageScene>
   );
 }
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs text-muted-foreground">{k}</dt>
-      <dd className="num font-medium">{v}</dd>
+    <div className="flex items-baseline justify-between gap-4 px-5 py-3 sm:block sm:px-7 sm:py-4">
+      <dt className="text-sm text-muted-foreground">{k}</dt>
+      <dd className="num text-right text-xl font-bold leading-tight sm:mt-1 sm:text-left">{v}</dd>
     </div>
   );
 }

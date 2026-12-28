@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
+import { Check, CircleCheck, Clock, TriangleAlert } from "lucide-react";
+import { PageScene } from "@/components/world/PageScene";
 import { Roundtable } from "@/components/roundtable/Roundtable";
+import { PotSvg } from "@/components/world/TableSvg";
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { useRotera } from "@/store/useRotera";
 import { countdown, formatAmount, formatCycleDuration, truncateAddr } from "@/lib/rotera";
@@ -110,52 +113,62 @@ function CircleDashboard() {
 
   if (!effectiveCircleId || (!circle && !isLoading)) {
     return (
-      <div className="mx-auto max-w-3xl px-5 py-20 text-center">
-        <Roundtable
-          seats={[1, 2, 3, 4, 5, 6].map((n) => ({
-            id: String(n),
-            name: "",
-            status: "waiting" as const,
-          }))}
-          currentSeat={-1}
-          size={300}
-          showLabels={false}
-          className="mx-auto"
-        />
-        <h1 className="mt-6 text-3xl font-semibold">No circles yet</h1>
-        <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-          Create a circle or open the invite link someone sent you. Your circle data lives on
-          Stellar — connect a wallet to see your circles.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            to="/create"
-            className="rounded-md bg-brass px-5 py-3 font-semibold text-ink transition-opacity duration-200 hover:opacity-90"
-          >
+      <PageScene
+        tone="peacock"
+        side="left"
+        short
+        title="No circles yet"
+        lead={
+          <p className="max-w-[48ch]">
+            Create a circle or open the invite link someone sent you. Your circle data lives on
+            Stellar — connect a wallet to see your circles.
+          </p>
+        }
+        table={
+          <Roundtable
+            seats={[1, 2, 3, 4, 5, 6].map((n) => ({
+              id: String(n),
+              name: "",
+              status: "waiting" as const,
+            }))}
+            currentSeat={-1}
+            size={544}
+            showLabels={false}
+          />
+        }
+      >
+        <div className="flex flex-wrap gap-3">
+          <Link to="/create" className="btn btn-pot">
             Start a circle
           </Link>
-          <Link
-            to="/join"
-            className="rounded-md border border-border bg-chalk px-5 py-3 font-medium transition-colors duration-200 hover:bg-parchment"
-          >
+          <Link to="/join" className="btn btn-line">
             Open an invite link
           </Link>
         </div>
         {isError && (
-          <p className="mt-6 text-sm text-rust">
+          <p className="mt-6 flex max-w-lg gap-2.5 rounded-xl bg-whitewash p-4 font-medium text-vermilion">
+            <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
             Could not load circle from chain. Check your connection and contract configuration.
           </p>
         )}
-      </div>
+      </PageScene>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-6xl px-5 py-20 text-center">
-        <div className="mx-auto h-48 w-48 animate-pulse rounded-full bg-border" />
-        <p className="mt-8 text-muted-foreground">Loading circle from Stellar…</p>
-      </div>
+      <PageScene
+        tone="peacock"
+        side="left"
+        title="Loading circle from Stellar…"
+        table={
+          <div aria-hidden className="painted grid flex-1 place-items-center">
+            <div className="aspect-square h-[70%] skeleton rounded-full" />
+          </div>
+        }
+      >
+        <div aria-hidden className="h-72 skeleton rounded-[1.25rem]" />
+      </PageScene>
     );
   }
 
@@ -330,45 +343,228 @@ function CircleDashboard() {
     <>
       {!onboardingDone && <Onboarding />}
 
-      <div className="mx-auto max-w-6xl px-5 py-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="num text-xs uppercase tracking-[0.18em] text-verdigris">
-              {circle.status === "Completed"
-                ? "Completed"
-                : circle.status === "Filling"
-                  ? `Filling (${circle.payout_order.length}/${circle.member_count} seats)`
-                  : `Cycle ${circle.current_cycle} of ${circle.member_count}`}{" "}
-              · {cadenceLabel} · #{circleId}
-            </p>
-            <h1 className="mt-2 text-4xl font-semibold">{circle.name}</h1>
-          </div>
-          <Link
-            to="/history"
-            className="text-verdigris underline underline-offset-4 transition-colors duration-200 hover:text-ink"
-          >
+      <PageScene
+        tone="peacock"
+        title={circle.name}
+        lead={
+          <p className="num">
+            {circle.status === "Completed"
+              ? "Completed"
+              : circle.status === "Filling"
+                ? `Filling (${circle.payout_order.length}/${circle.member_count} seats)`
+                : `Cycle ${circle.current_cycle} of ${circle.member_count}`}{" "}
+            · {cadenceLabel} · #{circleId}
+          </p>
+        }
+        action={
+          <Link to="/history" className="link inline-flex min-h-11 items-center">
             See the full record
           </Link>
-        </div>
+        }
+        side="left"
+        table={
+          <Roundtable
+            seats={seats}
+            currentSeat={currentSeat}
+            size={600}
+            caption={
+              circle.status === "Filling"
+                ? `Waiting for ${circle.member_count - circle.payout_order.length} more member${circle.member_count - circle.payout_order.length === 1 ? "" : "s"} to join`
+                : circle.status === "Completed"
+                  ? "Circle completed — all payouts done"
+                  : `${isMyTurn ? "It's your turn" : `${recipient?.name ?? "The recipient"}`} · ${formatAmount(collectedPotXlm)} of ${formatAmount(expectedPotXlm)} XLM collected (${paidCount}/${circle.member_count} paid)`
+            }
+          />
+        }
+      >
+        <div className="space-y-4">
+          {/* Pay / Close / Withdraw / Filling panel */}
+          <div className="panel overflow-hidden">
+            <div className="p-5 sm:p-6">
+              {circle.status === "Filling" ? (
+                <div>
+                  <h2 className={ACTION_TITLE}>Waiting for members</h2>
+                  <p className="mt-2 text-muted-foreground">
+                    Waiting for{" "}
+                    <strong className="text-kajal">
+                      {circle.member_count - circle.payout_order.length} more member
+                      {circle.member_count - circle.payout_order.length === 1 ? "" : "s"}
+                    </strong>{" "}
+                    to join before the first cycle starts. Once all {circle.member_count} seats are
+                    filled, the circle will activate automatically on Stellar.
+                  </p>
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[380px_1fr]">
-          <div>
-            <Roundtable
-              seats={seats}
-              currentSeat={currentSeat}
-              size={380}
-              caption={
-                circle.status === "Filling"
-                  ? `Waiting for ${circle.member_count - circle.payout_order.length} more member${circle.member_count - circle.payout_order.length === 1 ? "" : "s"} to join`
-                  : circle.status === "Completed"
-                    ? "Circle completed — all payouts done"
-                    : `${isMyTurn ? "It's your turn" : `${recipient?.name ?? "The recipient"}`} · ${formatAmount(collectedPotXlm)} of ${formatAmount(expectedPotXlm)} XLM collected (${paidCount}/${circle.member_count} paid)`
-              }
-            />
-          </div>
+                  {/* Invite link sharing */}
+                  <div className="mt-5">
+                    <p className="font-bold">Share invite link</p>
+                    <div className="mt-2 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                      <input
+                        readOnly
+                        aria-label="Invite link"
+                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/join/${effectiveCircleId}`}
+                        className="input num min-w-0 flex-1 select-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const url = `${window.location.origin}/join/${effectiveCircleId}`;
+                          const ok = await copyToClipboard(url);
+                          if (ok) {
+                            setCopied(true);
+                            setCopyError(false);
+                            trackEvent("invite_copied", {
+                              circle_id: effectiveCircleId,
+                              source: "dashboard_filling",
+                            });
+                            setTimeout(() => setCopied(false), 1800);
+                          } else {
+                            setCopyError(true);
+                            setTimeout(() => setCopyError(false), 3000);
+                          }
+                        }}
+                        className="btn btn-pot shrink-0 sm:min-w-40"
+                      >
+                        {copied ? "Copied!" : copyError ? "Couldn't copy" : "Copy link"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : circle.status === "Completed" ? (
+                <div>
+                  <h2 className={ACTION_TITLE}>
+                    This circle has completed all {circle.member_count} cycles.
+                  </h2>
+                  {you &&
+                    you.debt === BigInt(0) &&
+                    !circle.member_states.get(address || "")?.deposit_withdrawn && (
+                      <>
+                        <p className="mt-2 text-muted-foreground">
+                          You can withdraw your {stroopsToXlm(circle.deposit_amount)} XLM deposit.
+                        </p>
+                        <button
+                          onClick={() => void handleWithdrawDeposit()}
+                          disabled={withdrawMutation.isPending || isSubmitting}
+                          className="btn btn-pot mt-5 w-full"
+                        >
+                          {withdrawMutation.isPending || isSubmitting
+                            ? "Processing…"
+                            : "Withdraw deposit"}
+                        </button>
+                      </>
+                    )}
+                  {you && you.debt > BigInt(0) && (
+                    <div className="rule mt-5 pt-5">
+                      <DebtTitle>
+                        You have {stroopsToXlm(you.debt)} XLM in outstanding debt
+                      </DebtTitle>
+                      <p className="mt-2 text-muted-foreground">
+                        Your deposit is withheld until this debt is cleared. Repay on-chain to
+                        release your {stroopsToXlm(circle.deposit_amount)} XLM deposit.
+                      </p>
+                      <button
+                        onClick={() => void handleRepayDebt(you.debt)}
+                        disabled={
+                          repayDebtMutation.isPending || isSubmitting || wallet !== "connected"
+                        }
+                        className="btn btn-danger mt-5 w-full"
+                      >
+                        {repayDebtMutation.isPending || isSubmitting
+                          ? "Approving in wallet…"
+                          : `Repay ${stroopsToXlm(you.debt)} XLM debt`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : deadlinePassed ? (
+                <div>
+                  <h2 className={ACTION_TITLE}>
+                    The cutoff has passed — ready to close cycle {circle.current_cycle}.
+                  </h2>
+                  <p className="mt-2 text-muted-foreground">
+                    Any wallet can trigger this. Based on {paidCount} of {members.length} members
+                    who have contributed, the contract will transfer approximately{" "}
+                    <strong className="text-kajal">
+                      {formatAmount(paidCount * contributionXlm)} XLM
+                    </strong>{" "}
+                    to {recipient?.name ?? "the recipient"}. The final amount is settled on-chain
+                    when close_cycle executes.
+                  </p>
+                  <button
+                    onClick={() => void handleCloseCycle()}
+                    disabled={closeCycleMutation.isPending || isClosing}
+                    className="btn btn-pot mt-5 w-full"
+                  >
+                    {closeCycleMutation.isPending || isClosing
+                      ? "Executing close_cycle on Stellar…"
+                      : `Close cycle and pay out ${recipient?.name ?? "the recipient"}`}
+                  </button>
+                </div>
+              ) : you?.status === "paid" ? (
+                <div>
+                  <h2 className={`${ACTION_TITLE} flex gap-2.5 text-leaf`}>
+                    <CircleCheck aria-hidden className="mt-0.5 size-6 shrink-0" />
+                    <span className="min-w-0">
+                      Your {formatAmount(contributionXlm)} XLM is in for this cycle.
+                    </span>
+                  </h2>
+                  <p className="mt-2 text-muted-foreground">
+                    Nothing else to do until{" "}
+                    {isMyTurn ? "you are" : `${recipient?.name ?? "the recipient"} is`} paid out and
+                    the ring turns.
+                  </p>
+                  {deadlinePassed && (
+                    <button
+                      onClick={() => void handleCloseCycle()}
+                      disabled={closeCycleMutation.isPending || isClosing}
+                      className="btn btn-pot mt-5 w-full"
+                    >
+                      {closeCycleMutation.isPending || isClosing
+                        ? "Executing close_cycle on Stellar…"
+                        : `Close cycle and pay out ${recipient?.name ?? "the recipient"}`}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <h2 className={ACTION_TITLE}>
+                    {formatAmount(contributionXlm)} XLM due before the cutoff
+                  </h2>
+                  <p className="mt-2 text-muted-foreground">
+                    {isMyTurn
+                      ? "It goes into your own payout this cycle — the contract holds it until close."
+                      : `Goes straight to ${recipient?.name ?? "the recipient"}'s payout when the cycle closes.`}
+                  </p>
+                  <button
+                    onClick={() => void handlePay()}
+                    disabled={
+                      contributeMutation.isPending || isSubmitting || wallet !== "connected"
+                    }
+                    className="btn btn-pot mt-5 w-full"
+                  >
+                    {contributeMutation.isPending || isSubmitting
+                      ? "Approve it in your wallet…"
+                      : "Pay my share"}
+                  </button>
+                  {wallet !== "connected" && (
+                    <p className="mt-3 text-center text-muted-foreground">
+                      Connect your wallet to pay.
+                    </p>
+                  )}
+                </div>
+              )}
 
-          <div className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-3">
+              {payError && (
+                <p
+                  role="alert"
+                  className="mt-4 flex gap-2.5 rounded-xl bg-vermilion/10 p-3.5 font-medium text-vermilion"
+                >
+                  <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
+                  <span className="min-w-0 break-words">{payError}</span>
+                </p>
+              )}
+            </div>
+
+            <dl className="divide-y divide-border border-t-2 border-kajal bg-secondary sm:grid sm:grid-cols-[1fr_1.25fr_1.5fr] sm:divide-x sm:divide-y-0">
               <Stat label="Your share" value={`${formatAmount(contributionXlm)} XLM`} />
               <Stat
                 label={
@@ -396,254 +592,67 @@ function CircleDashboard() {
                     : `${formatAmount(collectedPotXlm)} / ${formatAmount(expectedPotXlm)} XLM`
                 }
               />
+            </dl>
+          </div>
+
+          {/* ── Debt Repay Panel — shown for Active AND Completed when current user has debt ── */}
+          {/* Contract repay_debt() has NO status requirement — Active members can repay debt */}
+          {you && you.debt > BigInt(0) && wallet === "connected" && circle.status === "Active" && (
+            <div className="panel p-5 sm:p-6">
+              <DebtTitle>You have {stroopsToXlm(you.debt)} XLM outstanding debt</DebtTitle>
+              <p className="mt-2 text-muted-foreground">
+                You missed a contribution this cycle. Repay on-chain to clear the debt. Your deposit
+                is withheld until it is cleared.
+              </p>
+              <button
+                id="repay-debt-active-btn"
+                onClick={() => void handleRepayDebt(you.debt)}
+                disabled={repayDebtMutation.isPending || isSubmitting}
+                className="btn btn-danger mt-5 w-full"
+              >
+                {repayDebtMutation.isPending || isSubmitting
+                  ? "Approving in wallet…"
+                  : `Repay ${stroopsToXlm(you.debt)} XLM debt`}
+              </button>
             </div>
+          )}
 
-            {/* Pay / Close / Withdraw / Filling panel */}
-            <div className="rounded-xl border border-border bg-chalk p-5">
-              {circle.status === "Filling" ? (
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-brass animate-pulse" />
-                    <p className="font-semibold text-ink">Waiting for members</p>
-                  </div>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Waiting for{" "}
-                    <strong className="text-ink">
-                      {circle.member_count - circle.payout_order.length} more member
-                      {circle.member_count - circle.payout_order.length === 1 ? "" : "s"}
-                    </strong>{" "}
-                    to join before the first cycle starts. Once all {circle.member_count} seats are
-                    filled, the circle will activate automatically on Stellar.
-                  </p>
-
-                  {/* Invite link sharing */}
-                  <div className="mt-4 rounded-lg border border-border bg-parchment/40 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Share Invite Link
-                    </p>
-                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <input
-                        readOnly
-                        value={`${typeof window !== "undefined" ? window.location.origin : ""}/join/${effectiveCircleId}`}
-                        className="flex-1 rounded-md border border-border bg-chalk px-3 py-2 text-xs font-mono text-muted-foreground select-all focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const url = `${window.location.origin}/join/${effectiveCircleId}`;
-                          const ok = await copyToClipboard(url);
-                          if (ok) {
-                            setCopied(true);
-                            setCopyError(false);
-                            trackEvent("invite_copied", {
-                              circle_id: effectiveCircleId,
-                              source: "dashboard_filling",
-                            });
-                            setTimeout(() => setCopied(false), 1800);
-                          } else {
-                            setCopyError(true);
-                            setTimeout(() => setCopyError(false), 3000);
-                          }
-                        }}
-                        className="rounded-md bg-brass px-4 py-2 text-xs font-semibold text-ink transition-opacity hover:opacity-90 shrink-0"
-                      >
-                        {copied ? "Copied!" : copyError ? "Couldn't copy" : "Copy link"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : circle.status === "Completed" ? (
-                <div>
-                  <p className="font-medium text-verdigris">
-                    This circle has completed all {circle.member_count} cycles.
-                  </p>
-                  {you &&
-                    you.debt === BigInt(0) &&
-                    !circle.member_states.get(address || "")?.deposit_withdrawn && (
-                      <>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          You can withdraw your {stroopsToXlm(circle.deposit_amount)} XLM deposit.
-                        </p>
-                        <button
-                          onClick={() => void handleWithdrawDeposit()}
-                          disabled={withdrawMutation.isPending || isSubmitting}
-                          className="mt-4 rounded-md bg-brass px-5 py-3 font-semibold text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-                        >
-                          {withdrawMutation.isPending || isSubmitting
-                            ? "Processing…"
-                            : "Withdraw deposit"}
-                        </button>
-                      </>
-                    )}
-                  {you && you.debt > BigInt(0) && (
-                    <div className="mt-3 rounded-md border border-rust/30 bg-rust/5 p-4">
-                      <p className="text-sm font-medium text-rust">
-                        You have {stroopsToXlm(you.debt)} XLM in outstanding debt
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Your deposit is withheld until this debt is cleared. Repay on-chain to
-                        release your {stroopsToXlm(circle.deposit_amount)} XLM deposit.
-                      </p>
-                      <button
-                        onClick={() => void handleRepayDebt(you.debt)}
-                        disabled={
-                          repayDebtMutation.isPending || isSubmitting || wallet !== "connected"
-                        }
-                        className="mt-3 rounded-md bg-rust px-4 py-2 text-sm font-semibold text-chalk transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-                      >
-                        {repayDebtMutation.isPending || isSubmitting
-                          ? "Approving in wallet…"
-                          : `Repay ${stroopsToXlm(you.debt)} XLM debt`}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : deadlinePassed ? (
-                <div>
-                  <p className="font-medium">
-                    The cutoff has passed — ready to close cycle {circle.current_cycle}.
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Any wallet can trigger this. Based on {paidCount} of {members.length} members
-                    who have contributed, the contract will transfer approximately{" "}
-                    <strong>{formatAmount(paidCount * contributionXlm)} XLM</strong> to{" "}
-                    {recipient?.name ?? "the recipient"}. The final amount is settled on-chain when
-                    close_cycle executes.
-                  </p>
-                  <button
-                    onClick={() => void handleCloseCycle()}
-                    disabled={closeCycleMutation.isPending || isClosing}
-                    className="mt-4 rounded-md border border-border px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-parchment disabled:opacity-60"
+          {/* Member list */}
+          <div className="panel overflow-hidden">
+            <h2 className="px-5 pb-3 pt-4 text-xl font-bold sm:px-6">
+              {circle.status === "Filling" ? "Joined members" : "This cycle"}
+            </h2>
+            <ul>
+              {members.map((m, i) => (
+                <li key={m.id} className="rule flex items-center gap-3 px-5 py-3 sm:px-6">
+                  <span
+                    className={`num grid size-9 shrink-0 place-items-center rounded-full border-2 border-kajal text-sm font-bold ${
+                      i === currentSeat && currentSeat >= 0 ? "bg-marigold" : "bg-whitewash"
+                    }`}
                   >
-                    {closeCycleMutation.isPending || isClosing
-                      ? "Executing close_cycle on Stellar…"
-                      : `Close cycle and pay out ${recipient?.name ?? "the recipient"}`}
-                  </button>
-                </div>
-              ) : you?.status === "paid" ? (
-                <div>
-                  <p className="font-medium text-verdigris">
-                    Your {formatAmount(contributionXlm)} XLM is in for this cycle.
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Nothing else to do until{" "}
-                    {isMyTurn ? "you are" : `${recipient?.name ?? "the recipient"} is`} paid out and
-                    the ring turns.
-                  </p>
-                  {deadlinePassed && (
-                    <button
-                      onClick={() => void handleCloseCycle()}
-                      disabled={closeCycleMutation.isPending || isClosing}
-                      className="mt-4 rounded-md border border-border px-4 py-2.5 text-sm font-medium transition-colors duration-200 hover:bg-parchment disabled:opacity-60"
-                    >
-                      {closeCycleMutation.isPending || isClosing
-                        ? "Executing close_cycle on Stellar…"
-                        : `Close cycle and pay out ${recipient?.name ?? "the recipient"}`}
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div>
-                  <p className="font-medium">
-                    {formatAmount(contributionXlm)} XLM due before the cutoff
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {isMyTurn
-                      ? "It goes into your own payout this cycle — the contract holds it until close."
-                      : `Goes straight to ${recipient?.name ?? "the recipient"}'s payout when the cycle closes.`}
-                  </p>
-                  <button
-                    onClick={() => void handlePay()}
-                    disabled={
-                      contributeMutation.isPending || isSubmitting || wallet !== "connected"
-                    }
-                    className="mt-4 w-full rounded-md bg-brass px-6 py-3.5 font-semibold text-ink transition-opacity duration-200 hover:opacity-90 disabled:opacity-60 sm:w-auto"
-                  >
-                    {contributeMutation.isPending || isSubmitting
-                      ? "Approve it in your wallet…"
-                      : "Pay my share"}
-                  </button>
-                  {wallet !== "connected" && (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      Connect your wallet to pay.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {payError && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-md border border-rust/40 bg-rust/10 p-3 text-sm text-rust"
-                >
-                  {payError}
-                </p>
-              )}
-            </div>
-
-            {/* ── Debt Repay Panel — shown for Active AND Completed when current user has debt ── */}
-            {/* Contract repay_debt() has NO status requirement — Active members can repay debt */}
-            {you &&
-              you.debt > BigInt(0) &&
-              wallet === "connected" &&
-              circle.status === "Active" && (
-                <div className="rounded-xl border border-rust/30 bg-rust/5 p-5">
-                  <p className="text-sm font-semibold text-rust">
-                    You have {stroopsToXlm(you.debt)} XLM outstanding debt
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    You missed a contribution this cycle. Repay on-chain to clear the debt. Your
-                    deposit is withheld until it is cleared.
-                  </p>
-                  <button
-                    id="repay-debt-active-btn"
-                    onClick={() => void handleRepayDebt(you.debt)}
-                    disabled={repayDebtMutation.isPending || isSubmitting}
-                    className="mt-3 rounded-md bg-rust px-4 py-2 text-sm font-semibold text-chalk transition-opacity duration-200 hover:opacity-90 disabled:opacity-60"
-                  >
-                    {repayDebtMutation.isPending || isSubmitting
-                      ? "Approving in wallet…"
-                      : `Repay ${stroopsToXlm(you.debt)} XLM debt`}
-                  </button>
-                </div>
-              )}
-
-            {/* Member list */}
-            <div className="overflow-hidden rounded-xl border border-border bg-chalk">
-              <h2 className="border-b border-border px-5 py-3.5 text-sm font-semibold">
-                {circle.status === "Filling" ? "Joined members" : "This cycle"}
-              </h2>
-              <ul>
-                {members.map((m, i) => (
-                  <li
-                    key={m.id}
-                    className="flex items-center gap-3 border-b border-border/60 px-5 py-3.5 last:border-0"
-                  >
-                    <span className="num w-7 text-sm text-muted-foreground">
-                      {String(i + 1).padStart(2, "0")}
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="num truncate font-semibold" title={m.id}>
+                      {m.name}
                     </span>
-                    <span className="font-medium">{m.name}</span>
-                    {m.id === address && (
-                      <span className="rounded-full bg-verdigris/10 px-2 py-0.5 text-xs text-verdigris">
-                        you
-                      </span>
-                    )}
+                    {m.id === address && <span className="tag bg-sky text-kajal">you</span>}
                     {i === currentSeat && currentSeat >= 0 && (
-                      <span className="rounded-full bg-brass/20 px-2 py-0.5 text-xs font-medium text-ink">
-                        their turn
-                      </span>
+                      <span className="tag tag-turn">their turn</span>
                     )}
                     {m.debt > BigInt(0) && (
-                      <span className="text-xs text-rust">{stroopsToXlm(m.debt)} XLM debt</span>
+                      <span className="num text-sm font-semibold text-vermilion">
+                        {stroopsToXlm(m.debt)} XLM debt
+                      </span>
                     )}
-                    <StatusPill status={m.status} />
-                  </li>
-                ))}
-              </ul>
-            </div>
+                  </div>
+                  <StatusPill status={m.status} />
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
-      </div>
+      </PageScene>
 
       {/* Payout modal */}
       <AnimatePresence>
@@ -652,7 +661,7 @@ function CircleDashboard() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-kajal/75 p-4"
           >
             <motion.div
               initial={{ scale: 0.94, y: 10 }}
@@ -660,27 +669,32 @@ function CircleDashboard() {
               transition={{ duration: 0.32, ease: "easeOut" }}
               role="dialog"
               aria-modal="true"
-              className="w-full max-w-md rounded-2xl border border-brass/60 bg-chalk p-8 text-center"
+              data-tone="marigold"
+              className="max-h-full w-full max-w-md overflow-y-auto rounded-[1.75rem] border-2 border-kajal bg-ground text-center text-on-ground"
             >
-              <p className="num text-xs uppercase tracking-[0.18em] text-verdigris">
-                Cycle {lastPayout.cycle} closed
-              </p>
-              <p className="mt-5 font-display text-5xl font-light text-brass">
-                <span className="num">{formatAmount(lastPayout.amount)}</span>
-              </p>
-              <p className="num mt-1 text-sm text-muted-foreground">XLM</p>
-              <h2 className="mt-5 text-2xl font-semibold">
-                {lastPayout.recipient} received this cycle's payout
-              </h2>
-              <p className="mt-2 text-muted-foreground">
-                The ring has turned. Funds moved on Stellar — check the history for the transaction.
-              </p>
-              <button
-                onClick={dismissPayout}
-                className="mt-6 rounded-md bg-ink px-5 py-3 font-medium text-chalk transition-opacity duration-200 hover:opacity-90"
-              >
-                Back to the circle
-              </button>
+              <PayoutPot />
+              <div className="px-6 pb-8 pt-5 sm:px-8">
+                <p className="num font-semibold text-on-ground-soft">
+                  Cycle {lastPayout.cycle} closed
+                </p>
+                <p
+                  className="mt-2 whitespace-nowrap font-display leading-none"
+                  style={{ fontSize: fitAmount(formatAmount(lastPayout.amount)) }}
+                >
+                  <span className="num">{formatAmount(lastPayout.amount)}</span>
+                </p>
+                <p className="mt-2 text-xl font-bold">XLM</p>
+                <h2 className="mt-5 break-words text-2xl font-bold leading-tight">
+                  {lastPayout.recipient} received this cycle's payout
+                </h2>
+                <p className="mt-2 text-on-ground-soft">
+                  The ring has turned. Funds moved on Stellar — check the history for the
+                  transaction.
+                </p>
+                <button onClick={dismissPayout} className="btn btn-pot on-ground mt-6 w-full">
+                  Back to the circle
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
@@ -689,23 +703,71 @@ function CircleDashboard() {
   );
 }
 
+const ACTION_TITLE = "text-2xl font-bold leading-tight";
+
+function DebtTitle({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex gap-2.5 text-xl font-bold leading-tight text-vermilion">
+      <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-border bg-chalk p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="num mt-1 text-2xl">{value}</p>
+    <div className="flex items-baseline justify-between gap-4 px-5 py-3 sm:block sm:px-4 sm:py-4 sm:first:pl-6">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="num text-balance text-right text-xl font-bold leading-tight sm:mt-1 sm:text-left">
+        {value}
+      </dd>
     </div>
   );
 }
 
 function StatusPill({ status }: { status: "paid" | "waiting" | "late" }) {
   const map = {
-    paid: ["Paid", "bg-verdigris/15 text-verdigris"],
-    waiting: ["Waiting", "bg-muted text-muted-foreground"],
-    late: ["Late", "bg-rust/15 text-rust"],
+    paid: ["Paid", "tag-paid", Check],
+    waiting: ["Waiting", "tag-wait", Clock],
+    late: ["Late", "tag-late", TriangleAlert],
   } as const;
-  const [text, cls] = map[status];
+  const [text, cls, Icon] = map[status];
   return (
-    <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-medium ${cls}`}>{text}</span>
+    <span className={`tag ml-auto shrink-0 ${cls}`}>
+      <Icon aria-hidden className="size-3.5" strokeWidth={2.75} />
+      {text}
+    </span>
+  );
+}
+
+/** Shrinks long amounts so the number stays on one line inside the dialog. */
+const fitAmount = (text: string) =>
+  `min(4.5rem, calc((min(100vw, 30rem) - 5.5rem) / ${(text.length * 0.62).toFixed(2)}))`;
+
+/** The full pot, with the coins on their way out. */
+function PayoutPot() {
+  return (
+    <svg aria-hidden viewBox="0 0 400 180" className="block w-full border-b-2 border-kajal bg-rani">
+      <path d="M0 180 V146 H400 V180 Z" fill="var(--peacock)" />
+      <path d="M0 146 H400" stroke="var(--kajal)" strokeWidth="4" />
+      <g fill="var(--marigold)" stroke="var(--kajal)">
+        {[
+          [98, 58],
+          [138, 30],
+          [264, 26],
+          [306, 62],
+          [62, 108],
+          [342, 112],
+        ].map(([x, y]) => (
+          <g key={`${x}-${y}`}>
+            <circle cx={x} cy={y} r="13" strokeWidth="4" />
+            <circle cx={x} cy={y} r="5.5" fill="none" strokeWidth="2.5" />
+          </g>
+        ))}
+      </g>
+      <g transform="translate(200 162) scale(2.15)">
+        <PotSvg />
+      </g>
+    </svg>
   );
 }
