@@ -180,7 +180,7 @@ function CircleDashboard() {
 
   return (
     <>
-      {!onboardingDone && <Onboarding />}
+      {connected && !onboardingDone && <Onboarding />}
       <PageScene
         tone="peacock"
         side="left"
