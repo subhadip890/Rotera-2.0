@@ -15,7 +15,7 @@ echo "🔨 Building contract..."
 cd "$CONTRACT_DIR"
 stellar contract build
 
-WASM_PATH="$CONTRACT_DIR/target/wasm32-unknown-unknown/release/rotera_rosca.wasm"
+WASM_PATH="$CONTRACT_DIR/target/wasm32v1-none/release/rotera_rosca.wasm"
 
 if [ ! -f "$WASM_PATH" ]; then
     echo "❌ WASM not found at: $WASM_PATH"

@@ -1,5 +1,8 @@
 # ROTera — Stellar Level 4 Green Belt Submission Evidence
 
+> [!NOTE]
+> This describes the first version, from August 2026: an older contract, an older app and an older site. For the current one, see the [README](../README.md) and https://rotera-2.vercel.app.
+
 > **Decentralized Rotating Savings and Credit Associations (ROSCAs) powered natively by Stellar Soroban.**
 
 This document compiles the verified technical evidence, smart contract proofs, real user validation, on-chain transaction hashes, feedback telemetry, and operational checklists required for the **Stellar Level 4 Green Belt** certification.
