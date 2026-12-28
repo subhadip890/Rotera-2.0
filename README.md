@@ -20,7 +20,7 @@ npm run dev
 Open http://localhost:5173. You need Node 22 or newer and nothing else: without a `.env` file the app talks to the live contract on Stellar testnet.
 
 - **Without a wallet:** scroll the home page, then open [`/circle?circleId=22`](http://localhost:5173/circle?circleId=22) and **Record** for a finished circle, read live from the chain.
-- **With a wallet:** switch it to testnet and press **Start a circle**. A new wallet gets test XLM by itself, and the app swaps some of it for USDC where you need it. Choose "Every minute" to see a whole rotation in a few minutes. A circle needs at least three wallets.
+- **With a wallet:** switch it to testnet and press **Start a circle**. A new wallet gets test XLM by itself, and the app swaps some of it for USDC where you need it. Set the period to "4 minutes" to see a whole rotation in one sitting. A circle needs at least three wallets.
 
 ## Who it is for
 
@@ -28,7 +28,7 @@ Families, friends and coworkers who already save this way, often across borders,
 
 ## How a circle works
 
-1. **Start.** Name, amount, USDC or XLM, weekly, every two weeks or monthly, 3 to 12 seats, and the payout order: order of joining, or shuffled by the contract.
+1. **Start.** Name, amount, USDC or XLM, weekly, every two weeks, monthly or a period of your own, 3 to 12 seats, and the payout order: order of joining, or shuffled by the contract.
 2. **Join.** Open the invite link, read the terms, take a seat. Each seat locks a deposit of a tenth of a share.
 3. **Pay.** The circle starts by itself when the last seat is taken. Everyone pays before the cutoff.
 4. **Take your turn.** After the cutoff anyone, member or not, can send the payout. The pot goes to the seat whose turn it is.

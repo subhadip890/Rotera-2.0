@@ -150,7 +150,13 @@ function RootComponent() {
   useEffect(() => {
     initSentry();
     initPostHog();
-    useRotera.getState().restore();
+    const { restore, followAccount } = useRotera.getState();
+    restore();
+    // The wallet's own window takes the focus, so it comes back after a switch.
+    const follow = () => void followAccount();
+    follow();
+    window.addEventListener("focus", follow);
+    return () => window.removeEventListener("focus", follow);
   }, []);
 
   return (

@@ -30,8 +30,8 @@ export function useCircleState(circleId: string | null) {
     queryKey: ["circle", circleId],
     queryFn: () => getCircleStateOnChain(circleId!),
     enabled: circleId !== null,
-    refetchInterval: 15_000,
-    staleTime: 8_000,
+    refetchInterval: 5_000,
+    staleTime: 3_000,
     retry: 2,
   });
 }

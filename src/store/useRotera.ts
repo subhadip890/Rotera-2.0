@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { identifyUser, trackEvent } from "@/lib/posthog";
 import { captureException } from "@/lib/sentry";
-import { connectWallet, disconnectWallet, WalletCancelled } from "@/lib/wallet";
+import { connectWallet, disconnectWallet, switchedAccount, WalletCancelled } from "@/lib/wallet";
 
 const ADDRESS_KEY = "rotera_connected_address";
 const CIRCLE_KEY = "rotera_circle_id";
@@ -37,6 +37,8 @@ type RoteraStore = {
   /** Picks up the last visit. Runs after hydration, so the server's page still matches. */
   restore: () => void;
   connect: () => Promise<void>;
+  /** Follows the person when they pick another account in their wallet. */
+  followAccount: () => Promise<void>;
   disconnect: () => void;
   setActiveCircleId: (id: string) => void;
   setLastPayout: (payout: Payout) => void;
@@ -44,7 +46,7 @@ type RoteraStore = {
   finishOnboarding: () => void;
 };
 
-export const useRotera = create<RoteraStore>((set) => ({
+export const useRotera = create<RoteraStore>((set, get) => ({
   wallet: "disconnected",
   address: null,
   walletError: null,
@@ -77,6 +79,16 @@ export const useRotera = create<RoteraStore>((set) => ({
       captureException(e, { context: "wallet_connect" });
       set({ wallet: "rejected", walletError: (e as Error).message });
     }
+  },
+
+  followAccount: async () => {
+    const before = get().address;
+    if (!before) return;
+    const address = await switchedAccount(before);
+    // They may have disconnected in the meantime.
+    if (!address || get().address !== before) return;
+    keep("localStorage", ADDRESS_KEY, address);
+    set({ address });
   },
 
   disconnect: () => {

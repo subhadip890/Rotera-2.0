@@ -10,7 +10,7 @@ import { PageScene } from "@/components/world/PageScene";
 import { useCircleState, useJoinCircle, useUsdcGap } from "@/hooks/useSorobanQueries";
 import { trackEvent } from "@/lib/posthog";
 import { cadenceLabel, truncateAddr } from "@/lib/rotera";
-import { freeSeats, seatsOf } from "@/lib/seats";
+import { freeSeats, hasPaid, seatsOf } from "@/lib/seats";
 import { describeError, money } from "@/lib/soroban";
 import { useRotera } from "@/store/useRotera";
 
@@ -146,7 +146,9 @@ function JoinCircle() {
                 <p className="mt-2 text-muted-foreground">
                   {free
                     ? `The circle starts when the last ${free === 1 ? "seat is" : `${free} seats are`} taken.`
-                    : "Every seat is taken and the circle has started."}
+                    : circle.status === "Active"
+                      ? "The circle has started. Pay your share before the cutoff."
+                      : "This circle is finished."}
                   {join.data && (
                     <>
                       {" "}
@@ -159,7 +161,9 @@ function JoinCircle() {
                   search={{ circleId: Number(circleId) }}
                   className="btn btn-pot mt-5 w-full"
                 >
-                  Go to the circle
+                  {circle.status === "Active" && address && !hasPaid(circle, address)
+                    ? "Pay my share"
+                    : "Go to the circle"}
                 </Link>
               </>
             ) : circle.status !== "Filling" ? (

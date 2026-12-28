@@ -1,20 +1,37 @@
 export type SeatStatus = "paid" | "waiting" | "late";
 
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
 /** How often a circle can pay out. The short ones let you see a whole rotation in one sitting. */
 export const CADENCES = [
-  { seconds: 7 * 86_400, label: "Weekly" },
-  { seconds: 14 * 86_400, label: "Every two weeks" },
-  { seconds: 30 * 86_400, label: "Monthly" },
-  { seconds: 300, label: "5 minutes" },
-  { seconds: 60, label: "1 minute" },
+  { seconds: MINUTE, label: "1 minute" },
+  { seconds: 4 * MINUTE, label: "4 minutes" },
+  { seconds: DAY, label: "1 day" },
+  { seconds: 7 * DAY, label: "Weekly" },
+  { seconds: 14 * DAY, label: "Every two weeks" },
+  { seconds: 30 * DAY, label: "Monthly" },
 ] as const;
+
+/** For a period of one's own. */
+export const UNITS = { minutes: MINUTE, hours: HOUR, days: DAY };
+export const MIN_CYCLE = MINUTE;
+export const MAX_CYCLE = 365 * DAY;
 
 export function cadenceLabel(seconds: number): string {
   const known = CADENCES.find((c) => c.seconds === seconds);
   if (known) return known.label;
-  if (seconds % 86_400 === 0) return `${seconds / 86_400} days`;
-  if (seconds % 60 === 0) return `${seconds / 60} minutes`;
-  return `${seconds} seconds`;
+  const [size, unit] =
+    seconds % DAY === 0
+      ? [DAY, "day"]
+      : seconds % HOUR === 0
+        ? [HOUR, "hour"]
+        : seconds % MINUTE === 0
+          ? [MINUTE, "minute"]
+          : [1, "second"];
+  const n = seconds / size;
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
 export const truncateAddr = (address: string) =>

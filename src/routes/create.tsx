@@ -10,7 +10,7 @@ import { PageScene } from "@/components/world/PageScene";
 import { useCreateCircle } from "@/hooks/useSorobanQueries";
 import { TOKENS, type TokenCode } from "@/lib/network";
 import { trackEvent } from "@/lib/posthog";
-import { CADENCES, cadenceLabel } from "@/lib/rotera";
+import { CADENCES, cadenceLabel, MAX_CYCLE, MIN_CYCLE, UNITS } from "@/lib/rotera";
 import { freeSeats } from "@/lib/seats";
 import { describeError, money, toUnits } from "@/lib/soroban";
 import { useRotera } from "@/store/useRotera";
@@ -40,10 +40,6 @@ const CURRENCIES: Record<TokenCode, string> = {
 };
 const MIN_SEATS = 3;
 const MAX_SEATS = 12;
-const [REAL, QUICK] = [
-  CADENCES.filter((c) => c.seconds >= 86_400),
-  CADENCES.filter((c) => c.seconds < 86_400),
-];
 
 function CreateCircle() {
   const connected = useRotera((s) => s.wallet === "connected");
@@ -53,13 +49,17 @@ function CreateCircle() {
   const [name, setName] = useState("Sunday Six");
   const [amount, setAmount] = useState("20");
   const [token, setToken] = useState<TokenCode>("USDC");
-  const [seconds, setSeconds] = useState<number>(CADENCES[0].seconds);
+  const [period, setPeriod] = useState<number | "own">(7 * UNITS.days);
+  const [ownCount, setOwnCount] = useState("10");
+  const [ownUnit, setOwnUnit] = useState<keyof typeof UNITS>("minutes");
   const [seats, setSeats] = useState(6);
   const [random, setRandom] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
 
   const share = /^\d*[.,]?\d*$/.test(amount.trim()) ? Number(amount.trim().replace(",", ".")) : NaN;
+  const seconds = period === "own" ? Math.round(Number(ownCount) * UNITS[ownUnit]) : period;
+  const periodOk = seconds >= MIN_CYCLE && seconds <= MAX_CYCLE;
   const units = share > 0 && share < 1e9 ? toUnits(share) : 0n;
 
   async function submit(e: FormEvent) {
@@ -68,6 +68,10 @@ function CreateCircle() {
     // The deposit is a tenth of a share, and the contract counts in whole units.
     if (units < 10n) {
       setError("Enter how much each person pays, as a number above 0.");
+      return;
+    }
+    if (!periodOk) {
+      setError("Choose a period between 1 minute and 365 days.");
       return;
     }
     setError(null);
@@ -210,27 +214,52 @@ function CreateCircle() {
                 className="input num"
               />
             </Field>
-            <Field label="How often" htmlFor={`${id}-cadence`}>
-              <select
-                id={`${id}-cadence`}
-                value={seconds}
-                onChange={(e) => setSeconds(Number(e.target.value))}
-                className="input"
-              >
-                {REAL.map((c) => (
-                  <option key={c.seconds} value={c.seconds}>
+            <fieldset className="min-w-0 sm:col-span-2">
+              <legend className="font-semibold">Pay out every</legend>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {[...CADENCES, { seconds: "own" as const, label: "Custom" }].map((c) => (
+                  <label key={c.seconds} className="choice min-h-11 py-2 font-semibold">
+                    <input
+                      type="radio"
+                      name="period"
+                      checked={period === c.seconds}
+                      onChange={() => setPeriod(c.seconds)}
+                      className="size-4 shrink-0 accent-kajal"
+                    />
                     {c.label}
-                  </option>
+                  </label>
                 ))}
-                <optgroup label="To try it out">
-                  {QUICK.map((c) => (
-                    <option key={c.seconds} value={c.seconds}>
-                      Every {c.label.replace(/^1 /, "")}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </Field>
+              </div>
+              {period === "own" && (
+                <div className="mt-3 flex gap-3">
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    aria-label="Length of the period"
+                    value={ownCount}
+                    onChange={(e) => setOwnCount(e.target.value)}
+                    className="input num w-28"
+                  />
+                  <select
+                    aria-label="Unit of the period"
+                    value={ownUnit}
+                    onChange={(e) => setOwnUnit(e.target.value as keyof typeof UNITS)}
+                    className="input w-36"
+                  >
+                    {Object.keys(UNITS).map((unit) => (
+                      <option key={unit}>{unit}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {periodOk && seconds < 4 * UNITS.minutes && (
+                <p className="mt-2 text-muted-foreground">
+                  Everybody has to pay within that time, starting when the last seat is taken. 4
+                  minutes is easier for a test.
+                </p>
+              )}
+            </fieldset>
 
             <label className="flex cursor-pointer gap-3 sm:col-span-2">
               <input
@@ -255,7 +284,7 @@ function CreateCircle() {
               <Row k="Pot per cycle" v={money(units * BigInt(seats), token)} />
               <Row
                 k="Full rotation"
-                v={`${seats} cycles · ${cadenceLabel(seconds).toLowerCase()}`}
+                v={`${seats} cycles${periodOk ? ` · ${cadenceLabel(seconds).toLowerCase()}` : ""}`}
               />
               <Row k="Deposit, returned at the end" v={money(units / 10n, token)} />
             </dl>

@@ -21,7 +21,7 @@ import {
   useWithdrawDeposit,
 } from "@/hooks/useSorobanQueries";
 import { EXAMPLE_CIRCLE } from "@/lib/network";
-import { cadenceLabel, countdown, type SeatStatus } from "@/lib/rotera";
+import { cadenceLabel, countdown, truncateAddr, type SeatStatus } from "@/lib/rotera";
 import { cutoffPassed, freeSeats, hasPaid, seatsOf, turnOf } from "@/lib/seats";
 import { describeError, money } from "@/lib/soroban";
 import { useRotera } from "@/store/useRotera";
@@ -257,26 +257,36 @@ function CircleDashboard() {
               ) : late ? (
                 <>
                   <h2 className={ACTION_TITLE}>Time to pay out cycle {circle.current_cycle}</h2>
+                  {me && !paid && (
+                    <p className="mt-2 font-semibold text-vermilion">
+                      The cutoff passed before you paid.{" "}
+                      {paidCount
+                        ? "Your share becomes a debt you can pay back here."
+                        : "Nobody else did either, so this cycle starts again and you can pay then."}
+                    </p>
+                  )}
                   <p className="mt-2 text-muted-foreground">
-                    {paidCount} of {total} paid, so {money(collected, token)} goes to{" "}
-                    {myTurn ? "you" : recipient}. Anyone can send it, member or not.
+                    {paidCount
+                      ? `${paidCount} of ${total} paid, so ${money(collected, token)} goes to ${myTurn ? "you" : recipient}. Anyone can send it, member or not.`
+                      : "Anyone can restart the cycle, member or not."}
                   </p>
                   {connected ? (
                     <button
                       type="button"
                       onClick={() =>
-                        void send(close, collected, () =>
+                        void send(close, collected, () => {
+                          if (!paidCount) return;
                           setLastPayout({
                             recipient,
                             amount: money(collected, token),
                             cycle: circle.current_cycle,
-                          }),
-                        )
+                          });
+                        })
                       }
                       disabled={busy}
                       className="btn btn-pot mt-5 w-full"
                     >
-                      {label(close, "Send the payout")}
+                      {label(close, paidCount ? "Send the payout" : "Start the cycle again")}
                     </button>
                   ) : (
                     <ConnectButton className="btn btn-pot mt-5 w-full" />
@@ -321,8 +331,9 @@ function CircleDashboard() {
                 <>
                   <h2 className={ACTION_TITLE}>You're watching this circle</h2>
                   <p className="mt-2 text-muted-foreground">
-                    The connected wallet has no seat here. After the cutoff you can still send the
-                    payout.
+                    The connected account {address && truncateAddr(address)} has no seat here. If
+                    you joined with another one, switch to it in your wallet and come back to this
+                    page.
                   </p>
                 </>
               )}

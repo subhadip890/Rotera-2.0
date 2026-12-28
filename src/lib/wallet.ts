@@ -90,6 +90,22 @@ export async function walletAddress(): Promise<string> {
   }
 }
 
+/**
+ * The account chosen in the wallet right now, if it is another one than before. Only Varial can
+ * tell without opening a window, and only for accounts this site was allowed to see.
+ */
+export async function switchedAccount(before: string): Promise<string | null> {
+  try {
+    const wallets = await kit();
+    if (wallets.selectedModule.productId !== "varial") return null;
+    const { address } = await wallets.selectedModule.getAddress({ skipRequestAccess: true });
+    if (address === before) return null;
+    return (await wallets.fetchAddress()).address;
+  } catch {
+    return null;
+  }
+}
+
 /** Returns the signed envelope as base64 XDR. */
 export async function signTransaction(xdr: string, address: string): Promise<string> {
   try {
