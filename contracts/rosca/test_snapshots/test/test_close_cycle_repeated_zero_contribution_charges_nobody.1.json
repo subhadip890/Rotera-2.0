@@ -843,71 +843,7 @@
                         "symbol": "cycles"
                       },
                       "val": {
-                        "vec": [
-                          {
-                            "map": [
-                              {
-                                "key": {
-                                  "symbol": "amount_paid_out"
-                                },
-                                "val": {
-                                  "i128": {
-                                    "hi": 0,
-                                    "lo": 0
-                                  }
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "closed"
-                                },
-                                "val": {
-                                  "bool": false
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "closed_at"
-                                },
-                                "val": {
-                                  "u64": 0
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "contributions"
-                                },
-                                "val": {
-                                  "map": []
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "cycle_number"
-                                },
-                                "val": {
-                                  "u32": 1
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "debt_charged"
-                                },
-                                "val": {
-                                  "bool": true
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "recipient"
-                                },
-                                "val": {
-                                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM"
-                                }
-                              }
-                            ]
-                          }
-                        ]
+                        "vec": []
                       }
                     },
                     {
@@ -956,7 +892,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 500000000
+                                      "lo": 0
                                     }
                                   }
                                 },
@@ -992,7 +928,7 @@
                                     "symbol": "missed_cycles"
                                   },
                                   "val": {
-                                    "u32": 1
+                                    "u32": 0
                                   }
                                 },
                                 {
@@ -1038,7 +974,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 500000000
+                                      "lo": 0
                                     }
                                   }
                                 },
@@ -1074,7 +1010,7 @@
                                     "symbol": "missed_cycles"
                                   },
                                   "val": {
-                                    "u32": 1
+                                    "u32": 0
                                   }
                                 },
                                 {
@@ -1120,7 +1056,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 500000000
+                                      "lo": 0
                                     }
                                   }
                                 },
@@ -1156,7 +1092,7 @@
                                     "symbol": "missed_cycles"
                                   },
                                   "val": {
-                                    "u32": 1
+                                    "u32": 0
                                   }
                                 },
                                 {
@@ -1202,7 +1138,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 500000000
+                                      "lo": 0
                                     }
                                   }
                                 },
@@ -1238,7 +1174,7 @@
                                     "symbol": "missed_cycles"
                                   },
                                   "val": {
-                                    "u32": 1
+                                    "u32": 0
                                   }
                                 },
                                 {
@@ -1284,7 +1220,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 500000000
+                                      "lo": 0
                                     }
                                   }
                                 },
@@ -1320,7 +1256,7 @@
                                     "symbol": "missed_cycles"
                                   },
                                   "val": {
-                                    "u32": 1
+                                    "u32": 0
                                   }
                                 },
                                 {

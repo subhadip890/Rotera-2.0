@@ -19,7 +19,7 @@ npm run dev
 
 Open http://localhost:5173. You need Node 22 or newer and nothing else: without a `.env` file the app talks to the live contract on Stellar testnet.
 
-- **Without a wallet:** scroll the home page, then open [`/circle?circleId=2`](http://localhost:5173/circle?circleId=2) and **Record** for a finished circle, read live from the chain.
+- **Without a wallet:** scroll the home page, then open [`/circle?circleId=1`](http://localhost:5173/circle?circleId=1) and **Record** for a finished circle, read live from the chain.
 - **With a wallet:** switch it to testnet and press **Start a circle**. A new wallet gets test XLM by itself, and the app swaps some of it for USDC where you need it. Set the period to "4 minutes" to see a whole rotation in one sitting. A circle needs at least three wallets.
 
 ## Who it is for
@@ -32,10 +32,10 @@ Families, friends and coworkers who already save this way, often across borders,
 2. **Join.** Open the invite link, read the terms, take a seat. Each seat locks a deposit of a tenth of a share.
 3. **Pay.** The circle starts by itself when the last seat is taken. Everyone pays before the cutoff.
 4. **Take your turn.** After the cutoff anyone, member or not, can send the payout. The pot goes to the seat whose turn it is.
-5. **Miss one?** The pot still goes out, smaller. The contract records the debt and keeps the deposit until it is repaid.
+5. **Miss one?** The pot still goes out, smaller. The contract records the debt and keeps the deposit until it is repaid. A repayment goes straight to the member whose pot was short. If nobody paid, the cycle simply runs again and nobody owes anything.
 6. **Finish.** After the last payout everyone who owes nothing takes the deposit back.
 
-The person who started a circle can also **close it early**, at any time. In one transaction the contract sends back every deposit and every share paid into the open cycle, and passes repaid debts on to the member whose pot was short. Pots that have already gone out stay where they are, so the app first shows who has had one and who never will.
+The person who started a circle can also **close it early**, at any time. In one transaction the contract sends back every deposit and every share paid into the open cycle. Pots that have already gone out stay where they are, so the app first shows who has had one and who never will.
 
 | Join, with the swap to USDC                        | A cycle in progress                                    | The record                                             |
 | -------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
@@ -43,28 +43,29 @@ The person who started a circle can also **close it early**, at any time. In one
 
 ## Proof on testnet
 
-Contract: [`CA77VZEK4PYDI33ZZYOO6HTEW3D7QPMSI74NOQZG4BLU5MWPGSCXJO6H`](https://stellar.expert/explorer/testnet/contract/CA77VZEK4PYDI33ZZYOO6HTEW3D7QPMSI74NOQZG4BLU5MWPGSCXJO6H)
+Contract: [`CCE2YTHUCZIUDODYSKB6V3HTEDJOCXWZXY7L2MLEIJPDOWRHHWHNCCE4`](https://stellar.expert/explorer/testnet/contract/CCE2YTHUCZIUDODYSKB6V3HTEDJOCXWZXY7L2MLEIJPDOWRHHWHNCCE4)
 
-Circle #2 is a complete USDC circle, run through this interface on 28 December 2026. The three wallets are our own test wallets, signed for by a script that stood in for the wallet extension. The creator is paid first, and one of the others misses the second cycle on purpose. In circle #1 the creator closes the circle after the first payout.
+Circle #1 is a complete USDC circle, run through this interface on 28 December 2026. The three wallets are our own test wallets, signed for by a script that stood in for the wallet extension. The creator is paid first, and one of the others misses the second cycle on purpose. In circle #2 nobody pays at first, so the cycle runs again, and later the creator closes the circle after the first payout.
 
 | Step                                     | Transaction                                                                                                                |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Start the circle, deposit included       | [`5063daed…`](https://stellar.expert/explorer/testnet/tx/5063daed975b25f107d690974866ed34b892092884d7cb4c172496a30e04ed6e) |
-| Swap XLM for USDC, trustline included    | [`79a4ea22…`](https://stellar.expert/explorer/testnet/tx/79a4ea22ce0384e7ae1a78292bf75e7b9184891c64b219b20015544ed4fe89b9) |
-| Take a seat                              | [`ac941b2c…`](https://stellar.expert/explorer/testnet/tx/ac941b2c8f378dc9463f5a6d16c3ba52c94519e75963acd485ec06acb85fde37) |
-| Pay a share                              | [`71ca1fef…`](https://stellar.expert/explorer/testnet/tx/71ca1fefdd5c00f5af3caaabe36bc456a2997bff1e9976abf05474062f8e683b) |
-| First payout, 6 USDC to the creator      | [`11e49292…`](https://stellar.expert/explorer/testnet/tx/11e4929299e2bab25a5da659646b81b6fcd5e724303aeec0b7aeddf31f0363c0) |
-| Second payout, 4 USDC, one share missing | [`c46a8e28…`](https://stellar.expert/explorer/testnet/tx/c46a8e286768098b6769e132ce0cf7b44d720bc5e199e558b934cabcbf885831) |
-| Repay the debt                           | [`3dee91f5…`](https://stellar.expert/explorer/testnet/tx/3dee91f5d087c1918a44e42bf537a4d3655fec8e7fd3485185bc7f742898e601) |
-| Third payout, 6 USDC                     | [`db3c1b29…`](https://stellar.expert/explorer/testnet/tx/db3c1b292c45432d91f54781926b6199974f455cb408211ae6d9b8cab0938f2e) |
-| Take the deposit back                    | [`befb1674…`](https://stellar.expert/explorer/testnet/tx/befb1674a6e44aa9994d8300ce16ddf57ce5e1c802360da678c9f4215c8de3b0) |
-| Close circle #1 early, refunds included  | [`bcc1df5c…`](https://stellar.expert/explorer/testnet/tx/bcc1df5c51a387ce007705eac9e2146004dfeac477e0c3d4e06c4a42221258e6) |
+| Start the circle, deposit included       | [`d86bf692…`](https://stellar.expert/explorer/testnet/tx/d86bf692183cce95da3bf26d22393d32872aae5b37eb51b3da54aea1d55cbb6f) |
+| Swap XLM for USDC, trustline included    | [`8fdd06e5…`](https://stellar.expert/explorer/testnet/tx/8fdd06e56eb7e53f2edc651f8444d7c6e32331e198b2f1965c230494399fbc00) |
+| Take a seat                              | [`35e3a96d…`](https://stellar.expert/explorer/testnet/tx/35e3a96d2cafe955a5d36177888d133b660640ad8d29e63f3c598a4a95bfe839) |
+| Pay a share                              | [`1d0cadc9…`](https://stellar.expert/explorer/testnet/tx/1d0cadc90aef51c5164e77bffb606d53eb8904be9f55c63fc661ef8d12ef56fe) |
+| First payout, 6 USDC to the creator      | [`3c653edf…`](https://stellar.expert/explorer/testnet/tx/3c653edf04d959e8cb022f03dfe89091bb896f4991aadba436ae16dce3c3c689) |
+| Second payout, 4 USDC, one share missing | [`64e1584c…`](https://stellar.expert/explorer/testnet/tx/64e1584ca38e386f062c3ca2a9df1e6127e4f21c36fc15db5c4c237456562b83) |
+| Late payment, straight to that recipient | [`623da6e9…`](https://stellar.expert/explorer/testnet/tx/623da6e924e2300e4206eb7dd9480de42ff5bf60d0d8e40c6be69bad621ee0b9) |
+| Third payout, 6 USDC                     | [`b5e5998d…`](https://stellar.expert/explorer/testnet/tx/b5e5998d3707a9d7587f002def24a7a607ad472a4e3593808473394d3d5c1d9d) |
+| Take the deposit back                    | [`a5198723…`](https://stellar.expert/explorer/testnet/tx/a5198723511da87a72b79336c3af334404b54112612c0da4b46a34cb17e8ee19) |
+| Circle #2: restart a cycle nobody paid   | [`aeb655dd…`](https://stellar.expert/explorer/testnet/tx/aeb655dd8d56473c39543732a17435bc02fd7f0a26f13e2ac1efb23e319ba3f7) |
+| Circle #2: close early, refunds included | [`28f82c29…`](https://stellar.expert/explorer/testnet/tx/28f82c2933211999d990269f69cccb1b0e5cc0bc15504ee11f7859261c401dd6) |
 
 ## What is new for Stellar Hacks: Full Orbit
 
 Rotera existed before this hackathon. The contract and a first interface are from August 2026 (see [`docs/GREEN_BELT_SUBMISSION.md`](docs/GREEN_BELT_SUBMISSION.md) for that version and its user tests). Built inside the hackathon window, on 26 to 28 December 2026:
 
-- **A new version of the contract.** The creator takes seat 1 in the same transaction that starts the circle and is paid first. `close_circle` lets them end it, with refunds to everybody. 13 new tests cover both.
+- **A new version of the contract.** The creator takes seat 1 in the same transaction that starts the circle and is paid first. `close_circle` lets them end it, with refunds to everybody. Late payments now reach the member whose pot was short; in the first version they stayed in the contract.
 - **USDC circles.** The contract always took a token, but the app only offered XLM. Now people save in dollars.
 - **XLM to USDC in place.** Short of USDC? One signature opens the trustline and buys the exact amount on Stellar's exchange, on the page where you pay.
 - **Your own wallet.** Varial (formerly Freighter), MetaMask, xBull, Albedo, Hana and Rabet, through Stellar Wallets Kit. Before, it was Freighter only.
@@ -76,7 +77,7 @@ Rotera existed before this hackathon. The contract and a first interface are fro
 
 | Part         | Built with                                                                 |
 | ------------ | -------------------------------------------------------------------------- |
-| Contract     | Rust, Soroban SDK, 60 tests (`contracts/rosca`)                            |
+| Contract     | Rust, Soroban SDK, 64 tests (`contracts/rosca`)                            |
 | Chain access | `@stellar/stellar-sdk`: simulate, sign, send, wait (`src/lib/soroban.ts`)  |
 | Swap         | Classic `pathPaymentStrictReceive` with `changeTrust` (`src/lib/funds.ts`) |
 | Wallets      | `@creit.tech/stellar-wallets-kit` (`src/lib/wallet.ts`)                    |

@@ -1081,7 +1081,7 @@ fn test_repay_debt_full_clears_debt() {
 }
 
 #[test]
-fn test_repay_debt_transfers_xlm_to_contract() {
+fn test_repay_debt_goes_to_the_short_recipient() {
     let (env, _, members) = setup_env();
     let contract_addr = env.register(RoteraContract, ());
     let client = RoteraContractClient::new(&env, &contract_addr);
@@ -1112,12 +1112,15 @@ fn test_repay_debt_transfers_xlm_to_contract() {
 
     let token_client = TokenClient::new(&env, &token);
     let contract_before = token_client.balance(&contract_addr);
+    let recipient = members.get(0).unwrap();
+    let recipient_before = token_client.balance(&recipient);
 
     let debtor = members.get(4).unwrap();
     client.repay_debt(&debtor, &circle_id, &contribution_amount);
 
     let contract_after = token_client.balance(&contract_addr);
-    assert_eq!(contract_after - contract_before, contribution_amount, "repayment transfers XLM to contract");
+    assert_eq!(contract_after, contract_before, "nothing stays in the contract");
+    assert_eq!(token_client.balance(&recipient) - recipient_before, contribution_amount);
 }
 
 #[test]
@@ -1331,11 +1334,11 @@ fn test_close_cycle_zero_contributions_does_not_consume_turn() {
     let recipient_after = token_client.balance(&recipient);
     assert_eq!(recipient_after, recipient_before);
 
-    // Missed cycles and debt are still tracked for all members
+    // The cycle runs again, so nobody is charged for it
     for m in members.iter() {
         let ms = state.member_states.get(m).unwrap();
-        assert_eq!(ms.missed_cycles, 1);
-        assert_eq!(ms.debt, contribution_amount);
+        assert_eq!(ms.missed_cycles, 0);
+        assert_eq!(ms.debt, 0);
     }
 
     // Now members contribute in the retry period
@@ -1363,7 +1366,7 @@ fn test_close_cycle_zero_contributions_does_not_consume_turn() {
 }
 
 #[test]
-fn test_close_cycle_repeated_zero_contribution_retries_does_not_multiply_debt() {
+fn test_close_cycle_repeated_zero_contribution_charges_nobody() {
     let (env, _, members) = setup_env();
     let contract_addr = env.register(RoteraContract, ());
     let client = RoteraContractClient::new(&env, &contract_addr);
@@ -1403,8 +1406,8 @@ fn test_close_cycle_repeated_zero_contribution_retries_does_not_multiply_debt() 
     assert_eq!(state1.current_cycle, 1);
     for m in members.iter() {
         let ms = state1.member_states.get(m).unwrap();
-        assert_eq!(ms.missed_cycles, 1);
-        assert_eq!(ms.debt, contribution_amount);
+        assert_eq!(ms.missed_cycles, 0);
+        assert_eq!(ms.debt, 0);
     }
 
     // Second attempt: Let extended deadline pass again with still 0 contributions
@@ -1417,16 +1420,16 @@ fn test_close_cycle_repeated_zero_contribution_retries_does_not_multiply_debt() 
     let state2 = client.get_status(&circle_id);
     assert_eq!(state2.current_cycle, 1);
 
-    // Debt and missed_cycles must NOT be compounded/doubled
+    // Still nothing owed
     for m in members.iter() {
         let ms = state2.member_states.get(m).unwrap();
-        assert_eq!(ms.missed_cycles, 1, "missed_cycles should remain 1 on retry");
-        assert_eq!(ms.debt, contribution_amount, "debt should remain 1x on retry");
+        assert_eq!(ms.missed_cycles, 0);
+        assert_eq!(ms.debt, 0);
     }
 }
 
 #[test]
-fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_debt() {
+fn test_close_cycle_paying_after_a_restart_leaves_no_debt() {
     let (env, _, members) = setup_env();
     let contract_addr = env.register(RoteraContract, ());
     let client = RoteraContractClient::new(&env, &contract_addr);
@@ -1458,7 +1461,7 @@ fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_deb
     let token_client = TokenClient::new(&env, &token);
     let recipient_before = token_client.balance(&recipient);
 
-    // First attempt: Let deadline pass with 0 contributions (everyone gets 1x debt)
+    // First attempt: Let deadline pass with 0 contributions (nobody is charged)
     env.ledger().with_mut(|li| {
         li.timestamp = li.timestamp + (8 * 86400);
     });
@@ -1468,8 +1471,8 @@ fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_deb
     let state1 = client.get_status(&circle_id);
     for m in members.iter() {
         let ms = state1.member_states.get(m).unwrap();
-        assert_eq!(ms.missed_cycles, 1);
-        assert_eq!(ms.debt, contribution_amount);
+        assert_eq!(ms.missed_cycles, 0);
+        assert_eq!(ms.debt, 0);
     }
 
     // Now EVERY member contributes before the new retried deadline
@@ -1487,11 +1490,11 @@ fn test_close_cycle_eventual_payment_after_zero_retry_does_not_double_charge_deb
     let state2 = client.get_status(&circle_id);
     assert_eq!(state2.current_cycle, 2);
 
-    // Debt must still be exactly 1x from attempt 1 (not double charged)
+    // Everybody paid, so nobody owes
     for m in members.iter() {
         let ms = state2.member_states.get(m).unwrap();
-        assert_eq!(ms.missed_cycles, 1, "missed_cycles should remain 1");
-        assert_eq!(ms.debt, contribution_amount, "debt should remain 1x");
+        assert_eq!(ms.missed_cycles, 0);
+        assert_eq!(ms.debt, 0);
     }
 
     // Recipient received full pot (5 members * 50 = 250) minus their 1 contribution (50) -> net gain = 200 (4 * 50)
@@ -1633,20 +1636,6 @@ fn test_close_circle_sends_repaid_debt_to_the_short_recipient() {
 }
 
 #[test]
-fn test_close_circle_returns_debt_repaid_for_a_cycle_nobody_paid() {
-    let (env, organizer, members) = setup_env();
-    let client = deploy_contract(&env);
-    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
-    next_cycle(&env, &client, &organizer, circle_id); // nobody paid: everybody owes 50
-    client.repay_debt(&members.get(1).unwrap(), &circle_id, &SHARE);
-    client.contribute(&members.get(1).unwrap(), &circle_id);
-
-    client.close_circle(&organizer, &circle_id);
-
-    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
-}
-
-#[test]
 fn test_close_circle_leaves_other_circles_alone() {
     let (env, organizer, members) = setup_env();
     let client = deploy_contract(&env);
@@ -1733,4 +1722,101 @@ fn test_completed_circle_cannot_be_closed() {
         client.try_close_circle(&organizer, &circle_id),
         Err(Ok(RoteraError::CircleAlreadyCompleted)),
     );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Late payments
+// ════════════════════════════════════════════════════════════════════════════
+
+/// Everybody but `missing` pays, then the pot goes out.
+fn run_cycle(env: &Env, client: &RoteraContractClient, members: &Vec<Address>, circle_id: u64, missing: &[u32]) {
+    for (i, m) in members.iter().enumerate() {
+        if !missing.contains(&(i as u32)) { client.contribute(&m, &circle_id); }
+    }
+    next_cycle(env, client, &members.get(0).unwrap(), circle_id);
+}
+
+#[test]
+fn test_late_payment_makes_everybody_whole() {
+    let (env, _, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    let late = members.get(4).unwrap();
+    run_cycle(&env, &client, &members, circle_id, &[4]);
+    for _ in 0..4 { run_cycle(&env, &client, &members, circle_id, &[]); }
+
+    client.repay_debt(&late, &circle_id, &SHARE); // after the last cycle
+    for m in members.iter() { client.withdraw_deposit(&m, &circle_id); }
+
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+}
+
+#[test]
+fn test_repayments_settle_the_oldest_pot_first() {
+    let (env, _, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    let late = members.get(4).unwrap();
+    let first = members.get(0).unwrap();
+    let second = members.get(1).unwrap();
+    run_cycle(&env, &client, &members, circle_id, &[4]);
+    run_cycle(&env, &client, &members, circle_id, &[4]);
+    let balance = TokenClient::new(&env, &token);
+    let (a, b) = (balance.balance(&first), balance.balance(&second));
+    let got = || (balance.balance(&first) - a, balance.balance(&second) - b);
+
+    client.repay_debt(&late, &circle_id, &20_0000000);
+    assert_eq!(got(), (20_0000000, 0));
+    client.repay_debt(&late, &circle_id, &40_0000000); // finishes the first, starts the second
+    assert_eq!(got(), (SHARE, 10_0000000));
+    client.repay_debt(&late, &circle_id, &40_0000000);
+    assert_eq!(got(), (SHARE, SHARE));
+    assert_eq!(client.get_status(&circle_id).member_states.get(late).unwrap().debt, 0);
+}
+
+#[test]
+fn test_missing_your_own_pot_is_not_a_debt() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    run_cycle(&env, &client, &members, circle_id, &[0]);
+
+    let state = client.get_status(&circle_id).member_states.get(organizer).unwrap();
+    assert_eq!((state.missed_cycles, state.debt), (1, 0));
+    for _ in 0..4 { run_cycle(&env, &client, &members, circle_id, &[]); }
+    for m in members.iter() { client.withdraw_deposit(&m, &circle_id); }
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+}
+
+#[test]
+fn test_restarted_cycle_costs_nothing_extra() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    next_cycle(&env, &client, &organizer, circle_id); // nobody paid
+    for _ in 0..5 { run_cycle(&env, &client, &members, circle_id, &[]); }
+    for m in members.iter() { client.withdraw_deposit(&m, &circle_id); }
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
+}
+
+#[test]
+fn test_repayment_to_a_blocked_recipient_waits_for_them() {
+    let (env, organizer, members) = setup_env();
+    let client = deploy_contract(&env);
+    let (token, circle_id) = activate_circle_with_token(&env, &client, &members);
+    run_cycle(&env, &client, &members, circle_id, &[3, 4]);
+    for _ in 0..4 { run_cycle(&env, &client, &members, circle_id, &[]); }
+    let asset = StellarAssetClient::new(&env, &token);
+
+    // Once before the deposit was taken back, once after
+    asset.set_authorized(&organizer, &false);
+    client.repay_debt(&members.get(3).unwrap(), &circle_id, &SHARE);
+    asset.set_authorized(&organizer, &true);
+    client.withdraw_deposit(&organizer, &circle_id);
+    asset.set_authorized(&organizer, &false);
+    client.repay_debt(&members.get(4).unwrap(), &circle_id, &SHARE);
+    asset.set_authorized(&organizer, &true);
+    for m in members.iter() { client.withdraw_deposit(&m, &circle_id); }
+
+    assert_eq!(results(&env, &client, &token, &members), [0; 5]);
 }

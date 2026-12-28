@@ -11,10 +11,10 @@ const RETIRED = "CDPLF2WY4NH57MYABBKLSPOJZVAMBFM5N2F5P7SPXS4KF2L6MRPMQ7TJ";
 const ownContract = import.meta.env.VITE_SOROBAN_CONTRACT_ID;
 export const CONTRACT_ID =
   (ownContract !== RETIRED && ownContract) ||
-  "CA77VZEK4PYDI33ZZYOO6HTEW3D7QPMSI74NOQZG4BLU5MWPGSCXJO6H";
+  "CCE2YTHUCZIUDODYSKB6V3HTEDJOCXWZXY7L2MLEIJPDOWRHHWHNCCE4";
 
 /** A finished circle on the default contract: three members, one missed payment, all repaid. */
-export const EXAMPLE_CIRCLE = 2;
+export const EXAMPLE_CIRCLE = 1;
 
 /** What a circle can save in: the token's code and its Stellar Asset Contract on testnet. */
 export const TOKENS = {

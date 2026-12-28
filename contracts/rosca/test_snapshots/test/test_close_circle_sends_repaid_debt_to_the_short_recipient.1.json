@@ -1243,14 +1243,6 @@
                               },
                               {
                                 "key": {
-                                  "symbol": "debt_charged"
-                                },
-                                "val": {
-                                  "bool": true
-                                }
-                              },
-                              {
-                                "key": {
                                   "symbol": "recipient"
                                 },
                                 "val": {
@@ -1319,7 +1311,7 @@
                                   "val": {
                                     "i128": {
                                       "hi": 0,
-                                      "lo": 250000000
+                                      "lo": 50000000
                                     }
                                   }
                                 },

@@ -341,7 +341,6 @@ impl RoteraContract {
                 amount_paid_out: 0,
                 closed: false,
                 closed_at: 0,
-                debt_charged: false,
             }
         };
 
@@ -374,6 +373,7 @@ impl RoteraContract {
     // Permissionless keeper: any address may call after the deadline.
     // Transfers collected pot to recipient, records missed payments as debt,
     // and advances to the next cycle (or completes the circle).
+    // If nobody paid, the cycle runs again and nobody is charged.
     // The contract enforces deadline — the frontend is never trusted.
     // ════════════════════════════════════════════════════════════════════════
     pub fn close_cycle(env: Env, caller: Address, circle_id: u64) -> Result<(), RoteraError> {
@@ -391,113 +391,57 @@ impl RoteraContract {
             return Err(RoteraError::DeadlineNotPassed);
         }
 
-        let cycle_idx = (circle.current_cycle - 1) as u32;
+        let cycle_idx = circle.current_cycle - 1;
         let recipient = circle.payout_order.get(cycle_idx)
             .unwrap_or_else(|| panic!("payout order out of bounds"));
+        let share = circle.contribution_amount;
 
-        // Check if debt was already charged on a previous close_cycle attempt for this cycle_idx
-        let already_debt_charged = if let Some(record) = circle.cycles.get(cycle_idx) {
-            record.debt_charged
-        } else {
-            false
-        };
-
-        // Calculate paid count and record missed payments as debt (only on first attempt for this cycle)
         let mut paid_count: i128 = 0;
-        let mut missing_members: Vec<Address> = Vec::new(&env);
-
         if let Some(record) = circle.cycles.get(cycle_idx) {
+            paid_count = record.contributions.values().iter().filter(|paid| *paid).count() as i128;
+        }
+        let amount_paid_out = paid_count * share;
+        let completed_cycle = circle.current_cycle;
+
+        // When nobody paid, the same cycle runs again and nobody owes anything for it.
+        if amount_paid_out > 0 {
+            let mut record = circle.cycles.get(cycle_idx).unwrap();
+
+            // Missed payments become a debt to the recipient. Missing your own pot only makes
+            // that pot smaller, so there is nobody to owe it to.
             for addr in circle.payout_order.iter() {
-                let paid = record.contributions.get(addr.clone()).unwrap_or(false);
-                if paid {
-                    paid_count += 1;
-                } else {
-                    missing_members.push_back(addr.clone());
-                    if !already_debt_charged {
-                        let mut ms = circle.member_states.get(addr.clone()).unwrap();
-                        ms.missed_cycles += 1;
-                        ms.debt += circle.contribution_amount;
-                        circle.member_states.set(addr.clone(), ms);
-                    }
-                }
-            }
-        } else {
-            // No one contributed (no cycle record yet) — all members missed
-            for addr in circle.payout_order.iter() {
-                missing_members.push_back(addr.clone());
-                if !already_debt_charged {
+                if !record.contributions.get(addr.clone()).unwrap_or(false) {
                     let mut ms = circle.member_states.get(addr.clone()).unwrap();
                     ms.missed_cycles += 1;
-                    ms.debt += circle.contribution_amount;
-                    circle.member_states.set(addr.clone(), ms);
+                    if addr != recipient {
+                        ms.debt += share;
+                    }
+                    circle.member_states.set(addr, ms);
                 }
             }
-        }
 
-        let amount_paid_out = paid_count * circle.contribution_amount;
-
-        // Transfer pot to recipient (only what was actually contributed)
-        if amount_paid_out > 0 {
-            let token_client = token::Client::new(&env, &circle.xlm_token);
-            token_client.transfer(
+            // Transfer pot to recipient (only what was actually contributed)
+            token::Client::new(&env, &circle.xlm_token).transfer(
                 &env.current_contract_address(),
                 &recipient,
                 &amount_paid_out,
             );
-
-            // Mark recipient as paid ONLY when funds were actually paid out
             let mut rs = circle.member_states.get(recipient.clone()).unwrap();
             rs.has_received_payout = true;
             circle.member_states.set(recipient.clone(), rs);
-        }
 
-        // Update cycle record
-        let mut new_cycles: Vec<CycleRecord> = Vec::new(&env);
-        let mut updated = false;
-        for (i, mut record) in circle.cycles.iter().enumerate() {
-            if i == cycle_idx as usize {
-                record.debt_charged = true;
-                if amount_paid_out > 0 {
-                    record.closed = true;
-                    record.closed_at = env.ledger().timestamp();
-                    record.amount_paid_out = amount_paid_out;
-                } else {
-                    record.closed = false;
-                    record.closed_at = 0;
-                    record.amount_paid_out = 0;
-                }
-                new_cycles.push_back(record);
-                updated = true;
-            } else {
-                new_cycles.push_back(record);
-            }
-        }
-        // If no record existed (no contributions), create a cycle record
-        if !updated {
-            let contributions: Map<Address, bool> = Map::new(&env);
-            new_cycles.push_back(CycleRecord {
-                cycle_number: circle.current_cycle,
-                recipient: recipient.clone(),
-                contributions,
-                amount_paid_out: 0,
-                closed: amount_paid_out > 0,
-                closed_at: if amount_paid_out > 0 { env.ledger().timestamp() } else { 0 },
-                debt_charged: true,
-            });
-        }
-        circle.cycles = new_cycles;
+            record.closed = true;
+            record.closed_at = env.ledger().timestamp();
+            record.amount_paid_out = amount_paid_out;
+            circle.cycles.set(cycle_idx, record);
 
-        // Advance or retry
-        let completed_cycle = circle.current_cycle;
-        if amount_paid_out > 0 {
             if circle.current_cycle >= circle.member_count {
                 circle.status = CircleStatus::Completed;
             } else {
                 circle.current_cycle += 1;
-                circle.cycle_deadline = Self::calculate_circle_deadline(&env, circle_id, circle.cycle_length_days);
             }
-        } else {
-            // When zero contributions occur, extend deadline and retry current cycle for the same recipient
+        }
+        if circle.status == CircleStatus::Active {
             circle.cycle_deadline = Self::calculate_circle_deadline(&env, circle_id, circle.cycle_length_days);
         }
 
@@ -516,8 +460,7 @@ impl RoteraContract {
     // The organizer ends the circle for good, at any time before its last payout.
     // Everything the contract still holds for it goes out:
     //   - each member's deposit,
-    //   - each share paid into the cycle that is still open,
-    //   - each repaid debt, to the recipient whose pot was short of it.
+    //   - each share paid into the cycle that is still open.
     // Pots that were already paid out stay with their recipients, and open debts are dropped.
     // ════════════════════════════════════════════════════════════════════════
     pub fn close_circle(env: Env, organizer: Address, circle_id: u64) -> Result<(), RoteraError> {
@@ -534,27 +477,13 @@ impl RoteraContract {
             CircleStatus::Filling | CircleStatus::Active => {}
         }
 
-        let share = circle.contribution_amount;
+        let open_cycle = circle.cycles.iter().find(|record| !record.closed);
         let mut refunds: Map<Address, i128> = Map::new(&env);
         for (addr, ms) in circle.member_states.iter() {
-            refunds.set(addr, ms.deposit_amount);
-        }
-
-        for (addr, ms) in circle.member_states.iter() {
-            // What this member has paid back of the shares they missed
-            let mut repaid = share * ms.missed_cycles as i128 - ms.debt;
-            for record in circle.cycles.iter() {
-                let paid = record.contributions.get(addr.clone()).unwrap_or(false);
-                if record.closed && !paid {
-                    let part = repaid.min(share);
-                    Self::add_to(&mut refunds, &record.recipient, part);
-                    repaid -= part;
-                } else if !record.closed && paid {
-                    Self::add_to(&mut refunds, &addr, share);
-                }
-            }
-            // Charged for a cycle nobody was paid from, so nobody else is owed it
-            Self::add_to(&mut refunds, &addr, repaid);
+            let paid = open_cycle.as_ref()
+                .is_some_and(|record| record.contributions.get(addr.clone()).unwrap_or(false));
+            let share = if paid { circle.contribution_amount } else { 0 };
+            refunds.set(addr, ms.deposit_amount + share);
         }
 
         let token_client = token::Client::new(&env, &circle.xlm_token);
@@ -632,6 +561,7 @@ impl RoteraContract {
     // repay_debt
     // Member with outstanding missed-payment debt sends real XLM on-chain.
     // Reduces debt by the paid amount. Prevents overpayment.
+    // The money goes straight on to the members whose pots were short, oldest cycle first.
     // Once debt reaches 0 and circle is Completed, deposit becomes withdrawable.
     // ════════════════════════════════════════════════════════════════════════
     pub fn repay_debt(env: Env, member: Address, circle_id: u64, amount: i128) -> Result<(), RoteraError> {
@@ -665,6 +595,30 @@ impl RoteraContract {
         // Reduce on-chain debt
         state.debt -= amount;
         circle.member_states.set(member.clone(), state.clone());
+
+        let share = circle.contribution_amount;
+        let mut owed: Vec<Address> = Vec::new(&env); // one share each
+        for record in circle.cycles.iter() {
+            if record.closed
+                && record.recipient != member
+                && !record.contributions.get(member.clone()).unwrap_or(false)
+            {
+                owed.push_back(record.recipient);
+            }
+        }
+        // What was repaid before this call has settled the oldest ones already
+        let mut settled = owed.len() as i128 * share - state.debt - amount;
+        let mut left = amount;
+        for recipient in owed.iter() {
+            let before = settled.min(share);
+            settled -= before;
+            let part = left.min(share - before);
+            left -= part;
+            if part > 0 {
+                Self::forward(&env, &mut circle, &recipient, part);
+            }
+        }
+
         env.storage().persistent().set(&DataKey::Circle(circle_id), &circle);
 
         env.events().publish(
@@ -722,8 +676,18 @@ impl RoteraContract {
         circle.payout_order.push_back(member.clone());
     }
 
-    fn add_to(amounts: &mut Map<Address, i128>, member: &Address, amount: i128) {
-        amounts.set(member.clone(), amounts.get(member.clone()).unwrap_or(0) + amount);
+    /// Hands repaid debt to the member whose pot was short. If they can't receive the token now,
+    /// it is kept with their deposit.
+    fn forward(env: &Env, circle: &mut CircleState, recipient: &Address, amount: i128) {
+        let sent = token::Client::new(env, &circle.xlm_token)
+            .try_transfer(&env.current_contract_address(), recipient, &amount)
+            .is_ok();
+        if !sent {
+            let mut ms = circle.member_states.get(recipient.clone()).unwrap();
+            ms.deposit_amount = if ms.deposit_withdrawn { amount } else { ms.deposit_amount + amount };
+            ms.deposit_withdrawn = false;
+            circle.member_states.set(recipient.clone(), ms);
+        }
     }
 
     fn next_circle_id(env: &Env) -> u64 {

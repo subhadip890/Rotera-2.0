@@ -26,7 +26,8 @@ pub enum PayoutOrderType {
 pub struct MemberState {
     /// Whether the member has paid their entry deposit
     pub paid_deposit: bool,
-    /// Amount held as deposit (10% of contribution_amount). In a closed circle: the whole refund
+    /// Amount held as deposit (10% of contribution_amount). In a closed circle: the whole refund.
+    /// Also holds repaid debt that could not be delivered to this member
     pub deposit_amount: i128,
     /// Cumulative amount contributed across all cycles
     pub total_contributed: i128,
@@ -58,8 +59,6 @@ pub struct CycleRecord {
     pub closed: bool,
     /// Timestamp when closed (0 if still open)
     pub closed_at: u64,
-    /// Whether debt has already been assessed and charged for this cycle attempt
-    pub debt_charged: bool,
 }
 
 /// Full circle state — stored persistently per circle_id

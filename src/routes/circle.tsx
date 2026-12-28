@@ -275,11 +275,11 @@ function CircleDashboard() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => void send(withdraw, circle.deposit_amount)}
+                        onClick={() => void send(withdraw, me.deposit_amount)}
                         disabled={busy || !connected}
                         className="btn btn-pot mt-5 w-full"
                       >
-                        {label(withdraw, `Take back ${money(circle.deposit_amount, token)}`)}
+                        {label(withdraw, `Take back ${money(me.deposit_amount, token)}`)}
                       </button>
                     </>
                   )}
@@ -296,7 +296,9 @@ function CircleDashboard() {
                     <p className="mt-2 font-semibold text-vermilion">
                       The cutoff passed before you paid.{" "}
                       {paidCount
-                        ? "Your share becomes a debt you can pay back here."
+                        ? myTurn
+                          ? "It's your own pot, so you just get that much less and owe nothing."
+                          : "Your share becomes a debt you can pay back here."
                         : "Nobody else did either, so this cycle starts again and you can pay then."}
                     </p>
                   )}
@@ -408,8 +410,8 @@ function CircleDashboard() {
                 You owe the circle {money(debt, token)}
               </h2>
               <p className="mt-2 text-muted-foreground">
-                You missed a cutoff. Your {money(circle.deposit_amount, token)} deposit stays locked
-                until you have paid it back.
+                You missed a cutoff. What you pay back goes straight to the member whose pot was
+                short. Until then your {money(circle.deposit_amount, token)} deposit stays locked.
               </p>
               <TopUp {...gap} />
               <button

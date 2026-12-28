@@ -42,7 +42,7 @@ cargo test
 | `join_circle`                 | Join an existing circle (pays 10% security deposit)                                         | Any member with invite                  |
 | `contribute`                  | Pay your share for the current cycle                                                        | Circle member                           |
 | `close_cycle`                 | Close the current cycle and release payout (safe retry on zero contributions)               | Anyone (permissionless, after deadline) |
-| `close_circle`                | End the circle early and refund deposits, open shares and repaid debts                      | Organizer                               |
+| `close_circle`                | End the circle early and refund deposits and open shares                                    | Organizer                               |
 | `withdraw_deposit`            | Withdraw security deposit after circle completion                                           | Member (with zero debt)                 |
 | `repay_debt`                  | Settle missed contribution debt on-chain                                                    | Member with debt                        |
 | `get_status`                  | Read current circle state                                                                   | Anyone                                  |
@@ -52,13 +52,16 @@ cargo test
 
 The organizer always has seat 1 and receives the first pot. `Manual` keeps the others in the order they joined. `RandomPending` shuffles seats 2 and up when the last one is taken.
 
+## Late payments
+
+A member who misses a cutoff owes that share to the recipient of that cycle. `repay_debt` passes the money straight on, oldest cycle first. Missing the cycle of your own pot only makes that pot smaller. If nobody paid, the cycle runs again and nobody is charged.
+
 ## Closing early
 
 `close_circle` works while a circle is `Filling` or `Active` and sets it to `Closed` for good. It pays out exactly what the contract still holds for that circle:
 
 - each deposit, to its member, also if they owe something;
-- each share paid into the open cycle, to whoever paid it;
-- each repaid debt, to the recipient whose pot was short of it. What was repaid for a cycle nobody was paid from goes back to the payer.
+- each share paid into the open cycle, to whoever paid it.
 
 Pots that were already paid out are not touched, and open debts are dropped. If a member can't receive the token, the others still get their money and that member calls `withdraw_deposit` later.
 

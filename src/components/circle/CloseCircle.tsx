@@ -22,9 +22,6 @@ export function CloseCircle({
   const { token, payout_order: members } = circle;
   const paid = members.filter((m) => hasPaid(circle, m)).length;
   const gotPot = members.filter((m) => circle.member_states.get(m)?.has_received_payout);
-  const repaid = [...circle.member_states.values()].some(
-    (m) => circle.contribution_amount * BigInt(m.missed_cycles) > m.debt,
-  );
   const noPot = members.filter((m) => !gotPot.includes(m));
   const names = (list: string[]) =>
     list.map((m) => (m === circle.organizer ? "you" : truncateAddr(m))).join(", ");
@@ -71,7 +68,6 @@ export function CloseCircle({
                   {paid === 1 ? "the one member" : `the ${paid} members`} who paid this cycle
                 </li>
               )}
-              {repaid && <li>each repaid debt to the member whose pot was short of it</li>}
             </ul>
             {gotPot.length > 0 && (
               <div className="mt-5 rounded-xl border border-vermilion p-4">

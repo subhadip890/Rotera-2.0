@@ -17,7 +17,7 @@ import {
 import { signTransaction, walletAddress } from "@/lib/wallet";
 
 interface OnChainMember {
-  /** In a closed circle: the whole refund. */
+  /** What the contract keeps for this member. In a closed circle: the whole refund. */
   deposit_amount: bigint;
   missed_cycles: number;
   debt: bigint;

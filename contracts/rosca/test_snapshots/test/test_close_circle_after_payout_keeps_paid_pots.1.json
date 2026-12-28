@@ -1410,14 +1410,6 @@
                               },
                               {
                                 "key": {
-                                  "symbol": "debt_charged"
-                                },
-                                "val": {
-                                  "bool": true
-                                }
-                              },
-                              {
-                                "key": {
                                   "symbol": "recipient"
                                 },
                                 "val": {
@@ -1478,14 +1470,6 @@
                                 },
                                 "val": {
                                   "u32": 2
-                                }
-                              },
-                              {
-                                "key": {
-                                  "symbol": "debt_charged"
-                                },
-                                "val": {
-                                  "bool": false
                                 }
                               },
                               {
